@@ -27,7 +27,7 @@ import { ENEMIES, spawnDungeon } from './combat.js';
 import { questSnapshot, questRestore, questStatus } from './quests.js';
 import { teleport, setClass, setLook, mount, releaseKeys } from './player.js';
 import { showAvatarMaker, isAvatarLook, addHeadset } from './avatar.js?v=18';
-import { createChat } from './chat.js?v=9';
+import { createChat } from './chat.js?v=10';
 import { showCharSelect } from './charselect.js';
 import { CLASSES } from './classes.js';
 
@@ -402,28 +402,31 @@ const FEMALE_HINT = /paulina|m[oó]nica|flo\b|sandy|shelley|sabina|helena|laura|
 const MALE_HINT = /eddy|reed|jorge|juan|diego|carlos|pablo|[aá]lvaro|enrique|gonzalo|male|hombre/i;
 const NOVELTY = /grandma|grandpa|rocko|bubbles|whisper|zarvox|trinoids|bells|boing|bahh|cellos|organ|jester|superstar|wobble|albert|bad news|good news/i;
 let voices = [];
-const loadVoices = () => { voices = (window.speechSynthesis?.getVoices() ?? []).filter(v => /^es/i.test(v.lang) && !NOVELTY.test(v.name)); };
+const loadVoices = () => { voices = (window.speechSynthesis?.getVoices() ?? []).filter(v => /^(es|en)/i.test(v.lang) && !NOVELTY.test(v.name)); };
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
-const langRank = (v) => { const l = v.lang.replace('_', '-').toLowerCase(); const i = VOICE_PREF.findIndex(p => l.startsWith(p.toLowerCase())); return i < 0 ? 99 : i; };
+const langRank = (v, preferred) => { const l = v.lang.replace('_', '-').toLowerCase(); const i = preferred.findIndex(p => l.startsWith(p.toLowerCase())); return i < 0 ? 99 : i; };
 const hashName = (n) => [...n].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 // each agent keeps the same voice: gendered voices first, Latin-American accents before Spain
-function pickVoice(female, name) {
+function pickVoice(female, name, lang) {
+  const preferred = lang === 'en' ? ['en-US', 'en-GB', 'en'] : VOICE_PREF;
+  const available = voices.filter(v => v.lang.toLowerCase().startsWith(lang));
+  const rank = v => langRank(v, preferred);
   const want = female ? FEMALE_HINT : MALE_HINT, avoid = female ? MALE_HINT : FEMALE_HINT;
-  const hinted = voices.filter(v => want.test(v.name) && !avoid.test(v.name)).sort((a, b) => langRank(a) - langRank(b));
+  const hinted = available.filter(v => want.test(v.name) && !avoid.test(v.name)).sort((a, b) => rank(a) - rank(b));
   if (hinted.length) {
-    const best = hinted.filter(v => langRank(v) === langRank(hinted[0]));
+    const best = hinted.filter(v => rank(v) === rank(hinted[0]));
     const pool = new Map(); for (const v of best) if (!pool.has(v.name.split(' (')[0])) pool.set(v.name.split(' (')[0], v);
     const list = [...pool.values()]; return { voice: list[hashName(name) % list.length], gendered: true };
   }
-  const any = [...voices].sort((a, b) => langRank(a) - langRank(b));
+  const any = [...available].sort((a, b) => rank(a) - rank(b));
   return { voice: any[0] ?? null, gendered: false };
 }
-function speak(npc, text) {
+function speak(npc, text, lang) {
   if (!soundOn || !('speechSynthesis' in window) || !npc?.chatId) return;
   const female = FEMALE.has(npc.name.split(' ·')[0]);
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text.replace(/[«»"“”]/g, ''));
-  const { voice: v, gendered } = pickVoice(female, npc.name); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'es-CO';
+  const { voice: v, gendered } = pickVoice(female, npc.name, lang); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = lang === 'en' ? 'en-US' : 'es-CO';
   u.pitch = gendered ? 1 : (female ? 1.25 : 0.8);     // fall back to pitch when no gendered voice exists
   u.rate = 1.03; u.volume = 0.95;
   u.onstart = () => { npc.speaking = true; }; u.onend = u.onerror = () => { npc.speaking = false; };
@@ -440,11 +443,11 @@ function hush() {
   source.stop();
 }
 
-async function speakReply(npc, text, audio) {
+async function speakReply(npc, text, audio, lang) {
   hush();
   const turn = voiceTurn;
   if (!soundOn) return;
-  if (!audio || ac?.state !== 'running') { speak(npc, text); return; }
+  if (!audio || ac?.state !== 'running') { speak(npc, text, lang); return; }
   try {
     const bytes = Uint8Array.from(atob(audio), char => char.charCodeAt(0));
     const buffer = await ac.decodeAudioData(bytes.buffer);
@@ -462,17 +465,17 @@ async function speakReply(npc, text, audio) {
     voicePlayback = { source, npc };
     npc.speaking = true;
   } catch {
-    if (turn === voiceTurn) speak(npc, text);
+    if (turn === voiceTurn) speak(npc, text, lang);
   }
 }
 // ---------- direct chat with the agents ----------
 let chatting = null;
-function say(npc, text, audio) {
+function say(npc, text, audio, lang) {
   talking = npc;
   $('#bubble b').textContent = npc.name;
   $('#bubble span').textContent = text.length > 150 ? text.slice(0, text.lastIndexOf(' ', 147)) + '…' : text;
   $('#bubble').classList.add('show');
-  if (npc.chatId) void speakReply(npc, text, audio); else voice(npc.role);
+  if (npc.chatId) void speakReply(npc, text, audio, lang); else voice(npc.role);
   clearTimeout(talkTo.tm); talkTo.tm = setTimeout(() => { $('#bubble').classList.remove('show'); talking = null; }, Math.max(4300, 1500 + text.length * 62));
 }
 const chat = createChat({
@@ -480,7 +483,8 @@ const chat = createChat({
   onListen: hush,
   onSend: hush,
   wantsVoice: () => soundOn && ac?.state === 'running',
-  onReply: (id, reply, audio) => { if (chatting?.chatId === id) say(chatting, reply, audio); },
+  onReply: (id, reply, audio, lang) => { if (chatting?.chatId === id) say(chatting, reply, audio, lang); },
+  onGreeting: (id, greeting, lang) => { if (chatting?.chatId === id) say(chatting, greeting, null, lang); },
   onOpen: () => { $('#lockHint').style.opacity = 0; },
   onClose: () => { hush(); if (P.active) $('#lockHint').style.opacity = 1; if (chatting) { chatting.talkT = 0.9; chatting.faceTo = chatting.home; chatting = null; } },
 });
@@ -490,7 +494,6 @@ function openChat(npc, from) {
   npc.talkT = 1e6; npc.faceTo = Math.atan2(from.x - npc.pos.x, from.z - npc.pos.z);
   const greeting = npc.lines[0] + ' Escríbeme o háblame con el 🎤.';
   chat.open({ id: npc.chatId, name: npc.name, role: npc.chatId === 'centro' ? 'Recepción · Pabellón O R-K' : districts[npc.chatId].name, greeting, hasChallenge: npc.chatId !== 'centro' });
-  say(npc, npc.lines[0]);
 }
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && chat.isOpen() && !e.isComposing) chat.close(); });
 // ---------- speech bubble ----------

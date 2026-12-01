@@ -44,16 +44,16 @@ function limited(key:string){
   return recent.length>30;
 }
 
-function parse(body:unknown):{agent:string;messages:Message[];voice:boolean}|null {
+function parse(body:unknown):{agent:string;messages:Message[];voice:boolean;lang:"en"|"es"}|null {
   if(!body||typeof body!=="object") return null;
-  const {agent,messages,voice}=body as {agent?:unknown;messages?:unknown;voice?:unknown};
+  const {agent,messages,voice,lang}=body as {agent?:unknown;messages?:unknown;voice?:unknown;lang?:unknown};
   if(typeof agent!=="string"||!Object.hasOwn(AGENTS,agent)||!Array.isArray(messages)) return null;
   const clean=messages.slice(-12).filter((m):m is Message=>Boolean(m)&&typeof m==="object"
     &&((m as Message).role==="user"||(m as Message).role==="assistant")
     &&typeof (m as Message).content==="string"&&(m as Message).content.trim().length>0)
     .map(m=>({role:m.role,content:m.content.trim().slice(0,500)}));
   if(!clean.length||clean[clean.length-1].role!=="user") return null;
-  return {agent,messages:clean,voice:voice===true};
+  return {agent,messages:clean,voice:voice===true,lang:lang==="en"?"en":"es"};
 }
 
 export async function POST(request:Request) {
@@ -67,12 +67,13 @@ export async function POST(request:Request) {
 
   const agent=AGENTS[input.agent];
   const character=CHARACTERS[input.agent];
+  const english = input.lang === "en";
   const instructions=`Eres ${agent.name}, del equipo de atención al cliente de O R-K, dentro de "Pabellón O R-K", un pabellón 3D donde cada stand representa un servicio. Atiendes: ${agent.service}.
 ${COMPANY}
 Lo que hace tu área: ${agent.brief}
 Tu estilo personal: ${character.style}.
 Reglas:
-- Responde como en una conversación en español latinoamericano natural, en 2 a 3 frases cortas (máximo 55 palabras). Sin markdown, listas ni emojis.
+- Responde como en una conversación en ${english ? "inglés natural, aunque el historial esté en español" : "español latinoamericano natural"}, en 2 a 3 frases cortas (máximo 55 palabras). Sin markdown, listas ni emojis.
 - Empieza directamente con la respuesta; evita saludos, muletillas como «perfecto» o «claro», y repetir «En O R-K podemos ayudarte» en cada turno. Usa los detalles que la persona ya compartió, sin volver a pedirlos.
 - Si piden un primer paso, da una sola acción con un ejemplo de su negocio y respeta el tiempo o presupuesto que mencionaron. No cierres con una invitación genérica si la conversación puede avanzar ahí mismo.
 - Explica cómo O R-K ayudaría en el caso que te cuenten. Si falta contexto, haz una sola pregunta para entender su negocio.
@@ -85,7 +86,7 @@ Reglas:
     try {
       const spoken = await generateSpokenReply({
         apiKey,
-        instructions: `${instructions} Habla en español de Colombia, a un ritmo natural, con dicción clara. Pronuncia O R-K como «o erre ka».`,
+        instructions: `${instructions} ${english ? "Speak in natural English with clear diction. Pronounce O R-K as oh ar kay." : "Habla en español de Colombia con dicción clara. Pronuncia O R-K como o erre ka."}`,
         messages: input.messages,
         voice: character.voice,
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(14000)]),

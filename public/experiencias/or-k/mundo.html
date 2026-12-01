@@ -155,6 +155,7 @@
   #chat header { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #ffffff1f; background: linear-gradient(135deg, #2a1650, #160f24); }
   #chat header div { flex: 1; min-width: 0; } #chat header b { display: block; font-size: 15px; } #chat header small { font-size: 12px; color: #d9c5ff; }
   #chat header button { border: 1px solid #a984ff; border-radius: 8px; background: #201438; color: #fff; padding: 6px 9px; font: 500 12px Inter, sans-serif; cursor: pointer; }
+  #chatLanguage { background: #201438; color: #fff; border: 1px solid #a984ff; border-radius: 8px; padding: 5px; font: 500 12px Inter, sans-serif; }
   #chat header button:hover, #chat header button:focus-visible { background: #4f24a0; }
   #chatClose { font-size: 16px !important; line-height: 1; }
   #chatLog { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
@@ -304,11 +305,11 @@
 <div id="fade"></div>
 <div id="credits">Personajes: KayKit · Kay Lousberg &nbsp;|&nbsp; Muebles, plantas y cielo: Poly Haven &nbsp;(CC0)</div>
 <section id="chat" aria-label="Chat con el equipo O R-K" hidden>
-  <header><div><b id="chatName"></b><small id="chatRole"></small></div><button id="chatChallenge" type="button">Ver reto</button><button id="chatClose" type="button" aria-label="Cerrar chat">×</button></header>
+  <header><div><b id="chatName"></b><small id="chatRole"></small></div><select id="chatLanguage" aria-label="Idioma / Language"><option value="es">ES</option><option value="en">EN</option></select><button id="chatChallenge" type="button">Ver reto</button><button id="chatClose" type="button" aria-label="Cerrar chat">×</button></header>
   <div id="chatLog" role="log" aria-live="polite"></div>
   <div id="chatChips"></div>
   <form id="chatForm"><button type="button" id="chatMic" aria-label="Hablar con el micrófono" aria-pressed="false" title="Mantén la conversación con tu voz" hidden>🎤</button><input id="chatInput" maxlength="400" autocomplete="off" placeholder="Escribe o usa el 🎤…" aria-label="Escribe tu mensaje"><button type="submit">Enviar</button></form>
-  <footer>Respuestas y voces generadas por IA. ¿Prefieres hablar con una persona? <a href="/#contacto" target="_blank" rel="noopener">Escríbenos →</a></footer>
+  <footer><span id="chatDisclosure">Respuestas y voces generadas por IA. ¿Prefieres hablar con una persona?</span> <a id="chatContact" href="/#contacto" target="_blank" rel="noopener">Escríbenos →</a></footer>
 </section>
 <aside id="serviceConsole" aria-label="Reto de servicio" hidden>
   <button id="closeService" type="button" aria-label="Cerrar reto">×</button>
@@ -333,6 +334,6 @@
   <button hidden id="bReset" title="Nueva partida">↺</button>
   <label hidden for="glow">Brillo</label><input hidden id="glow" type="range" min="0" max="2.5" step="0.05" value="0.75">
 </div>
-<script type="module" src="mundo/main.js?v=ork-pabellon-45"></script>
+<script type="module" src="mundo/main.js?v=ork-pabellon-46"></script>
 </body>
 </html>

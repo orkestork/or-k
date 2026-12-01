@@ -8,7 +8,7 @@ export default function PavilionBanner() {
   const lang = useLang();
   const en = lang === "en";
   return (
-    <a id="pabellon" className="pavBanner" href="/experiencias/or-k/mundo.html" aria-label={en ? "Enter the O R-K Pavilion, a 3D experience" : "Entrar al Pabellón O R-K, experiencia 3D"}>
+    <a id="pabellon" className="pavBanner" href={`/experiencias/or-k/mundo.html${lang === "mix" ? "" : `?lang=${lang}`}`} aria-label={en ? "Enter the O R-K Pavilion, a 3D experience" : "Entrar al Pabellón O R-K, experiencia 3D"}>
       <img
         className="pavBannerBg"
         src="/assets/pabellon-banner-1920.jpg"

@@ -15,9 +15,32 @@ const STARTERS = {
   volcan: ['¿Cómo diferencio mi marca?', '¿Cuándo tiene sentido renovar mi identidad?'],
 };
 
-export function createChat({ onReply, onOpen, onClose, openChallenge, onListen, onSend, wantsVoice }) {
+const EN = {
+  centro: ['Reception', 'I can help you find the right stand for your business.', 'What does O R-K do?', 'Which stand should I visit?'],
+  aldea: ['Technology and development', 'We build digital tools and connect the systems your team already uses.', 'What can I automate?', 'Can you connect my systems?'],
+  molino: ['Marketing and performance', 'We help teams attract customers and measure what turns interest into sales.', 'How can I improve conversions?', 'What should my campaigns measure?'],
+  bosque: ['Community and content', 'We plan content and help brands build a community around it.', 'How do I engage my community?', 'What content should I try?'],
+  lago: ['Corporate design', 'We create consistent visual materials, from catalogs to sales presentations.', 'How can I unify my catalog?', 'What goes into a visual system?'],
+  torre: ['Web platforms', 'We design websites and online stores around the way your business works.', 'How do I start an online store?', 'What does my website need?'],
+  ruinas: ['Analytics and KPIs', 'We help teams track the right numbers and turn them into decisions.', 'Which metrics should I track?', 'How do I build my first dashboard?'],
+  helada: ['Audiovisual production', 'We plan and produce video and images for the channels your customers use.', 'How do I plan a brand video?', 'Which video formats should I use?'],
+  volcan: ['Brand strategy and identity', 'We clarify what makes your brand different and give it a visual identity.', 'How can I stand out?', 'When should I refresh my brand?'],
+};
+
+function initialLanguage() {
+  const requested = new URLSearchParams(location.search).get('lang');
+  if (requested === 'en' || requested === 'es') return requested;
+  try { return localStorage.getItem('ork-pavilion-lang') ?? localStorage.getItem('ork-lang') ?? 'es'; }
+  catch { return 'es'; }
+}
+
+export function createChat({ onReply, onOpen, onClose, openChallenge, onListen, onSend, onGreeting, wantsVoice }) {
   const panel = $('#chat'), log = $('#chatLog'), form = $('#chatForm'), input = $('#chatInput'), chips = $('#chatChips');
   const submit = form.querySelector('button[type="submit"]');
+  const language = $('#chatLanguage');
+  let lang = initialLanguage() === 'en' ? 'en' : 'es';
+  const english = () => lang === 'en';
+  const prompt = () => english() ? 'Type or use the microphone…' : 'Escribe o usa el 🎤…';
   const histories = {}, minds = {};
   let current = null, busy = false, activeRequest = null;
 
@@ -30,11 +53,12 @@ export function createChat({ onReply, onOpen, onClose, openChallenge, onListen, 
     busy = value;
     form.classList.toggle('busy', value);
     submit.disabled = value;
+    language.disabled = value;
   };
   function renderStarters() {
     chips.replaceChildren();
     if (histories[current.id].some(({ role }) => role === 'user')) return;
-    for (const question of STARTERS[current.id] ?? []) {
+    for (const question of (english() ? EN[current.id]?.slice(2) : STARTERS[current.id]) ?? []) {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = question;
@@ -62,10 +86,10 @@ export function createChat({ onReply, onOpen, onClose, openChallenge, onListen, 
       if (index !== -1) history.splice(index, 1);
     }, { once: true });
     input.value = ''; setBusy(true); renderStarters();
-    const typing = bubble('assistant', `${current.short} está escribiendo…`, 'typing');
+    const typing = bubble('assistant', (english() ? `${current.short} is replying…` : `${current.short} está escribiendo…`), 'typing');
     let reply = null, audio = null;
     try {
-      const res = await fetch('/api/agente', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent: id, messages: history.slice(-12), voice: wantsVoice?.() === true }), signal: controller.signal });
+      const res = await fetch('/api/agente', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent: id, messages: history.slice(-12), voice: wantsVoice?.() === true, lang }), signal: controller.signal });
       const data = await res.json().catch(() => ({}));
       if (res.ok && typeof data.reply === 'string' && data.reply) {
         reply = data.reply;
@@ -74,14 +98,16 @@ export function createChat({ onReply, onOpen, onClose, openChallenge, onListen, 
     } catch { /* offline: use the local answer */ }
     if (activeRequest !== controller) return;
     activeRequest = null;
-    reply ??= think(id, text, (minds[id] ??= {}));
+    reply ??= english()
+      ? `${EN[id][1]} If you share your main goal through the contact form, our team can help you plan the next step.`
+      : think(id, text, (minds[id] ??= {}));
     typing.remove();
     history.push({ role: 'assistant', content: reply });
     setBusy(false);
     if (current?.id === id) {
       bubble('assistant', reply);
       input.focus();
-      onReply?.(id, reply, audio);
+      onReply?.(id, reply, audio, lang);
     }
   }
 
@@ -107,7 +133,7 @@ export function createChat({ onReply, onOpen, onClose, openChallenge, onListen, 
   const setMic = (on) => {
     listening = on;
     mic.setAttribute('aria-pressed', String(on));
-    input.placeholder = on ? 'Te escucho… habla ahora' : 'Escribe o usa el 🎤…';
+    input.placeholder = on ? (english() ? 'Listening… speak now' : 'Te escucho… habla ahora') : prompt();
   };
   // ask for the microphone explicitly first: this is what shows the browser's permission prompt
   async function ensureMic() {
@@ -116,13 +142,13 @@ export function createChat({ onReply, onOpen, onClose, openChallenge, onListen, 
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       stream.getTracks().forEach(t => t.stop()); micReady = true; return true;
     } catch (err) {
-      showHelp(err?.name === 'NotFoundError' || err?.name === 'OverconstrainedError' ? HELP.nodevice : HELP.blocked);
+      showHelp(english() ? 'Microphone unavailable. Check this site’s microphone permission or type your message.' : (err?.name === 'NotFoundError' || err?.name === 'OverconstrainedError' ? HELP.nodevice : HELP.blocked));
       return false;
     }
   }
   if (SR && mic) {
     mic.hidden = false;
-    rec = new SR(); rec.lang = 'es-CO'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    rec = new SR(); rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
     rec.onresult = (e) => {
       let interim = ''; heard = '';
       for (const r of e.results) { if (r.isFinal) heard += r[0].transcript; else interim += r[0].transcript; }
@@ -131,6 +157,12 @@ export function createChat({ onReply, onOpen, onClose, openChallenge, onListen, 
     rec.onend = () => { const said = heard.trim() || input.value.trim(); const was = listening; setMic(false); if (was && said && !busy) send(said); heard = ''; };
     rec.onerror = (e) => {
       setMic(false);
+      if (english()) {
+        if (e.error === 'not-allowed') micReady = false;
+        if (e.error === 'no-speech') input.placeholder = 'I couldn’t hear you. Try the microphone again.';
+        else if (e.error !== 'aborted') showHelp('Voice recognition is unavailable. Check your microphone or type a message.');
+        return;
+      }
       if (e.error === 'not-allowed') { micReady = false; showHelp(HELP.blocked); }
       else if (e.error === 'service-not-allowed') showHelp(HELP.service);
       else if (e.error === 'audio-capture') showHelp(HELP.nodevice);
@@ -143,18 +175,54 @@ export function createChat({ onReply, onOpen, onClose, openChallenge, onListen, 
       const conversation = current;
       if (!(await ensureMic()) || current !== conversation || panel.hidden || busy || listening) return;
       showHelp(''); onListen?.(); input.value = ''; heard = '';
+      rec.lang = english() ? 'en-US' : 'es-CO';
       try { rec.start(); setMic(true); } catch { setMic(false); }
     };
   }
-  function open({ id, name, role, greeting, hasChallenge }) {
-    current = { id, short: name.split(' ·')[0] };
-    histories[id] ??= [{ role: 'assistant', content: greeting }];
-    $('#chatName').textContent = name; $('#chatRole').textContent = role;
+  function localize() {
+    panel.lang = lang;
+    panel.setAttribute('aria-label', english() ? 'Chat with the O R-K team' : 'Chat con el equipo O R-K');
+    language.value = lang;
+    input.setAttribute('aria-label', english() ? 'Write your message' : 'Escribe tu mensaje');
+    input.placeholder = prompt();
+    mic.setAttribute('aria-label', english() ? 'Speak with the microphone' : 'Hablar con el micrófono');
+    mic.title = english() ? 'Speak with the microphone' : 'Hablar con el micrófono';
+    submit.textContent = english() ? 'Send' : 'Enviar';
+    $('#chatClose').setAttribute('aria-label', english() ? 'Close chat' : 'Cerrar chat');
+    $('#chatChallenge').textContent = english() ? 'View challenge' : 'Ver reto';
+    $('#chatDisclosure').textContent = english() ? 'AI-generated replies and voices. Prefer to talk to a person?' : 'Respuestas y voces generadas por IA. ¿Prefieres hablar con una persona?';
+    $('#chatContact').textContent = english() ? 'Contact us →' : 'Escríbenos →';
+    if (!current) return;
+    $('#chatName').textContent = english() ? `${current.short} · ${EN[current.id][0]}` : current.name;
+    $('#chatRole').textContent = english() ? EN[current.id][0] : current.role;
+  }
+
+  language.onchange = () => {
+    if (listening) { setMic(false); rec?.abort(); }
+    lang = language.value === 'en' ? 'en' : 'es';
+    try { localStorage.setItem('ork-pavilion-lang', lang); } catch { /* storage unavailable */ }
+    showHelp(''); localize();
+    if (current) {
+      histories[current.id][0].content = greeting();
+      render();
+      onSend?.();
+    }
+  };
+
+  const greeting = () => english()
+    ? `Hi, I’m ${current.short}. ${EN[current.id][1]}`
+    : current.greeting;
+
+  function open({ id, name, role, greeting: spanishGreeting, hasChallenge }) {
+    current = { id, name, short: name.split(' ·')[0], role, greeting: spanishGreeting };
+    histories[id] ??= [{ role: 'assistant', content: greeting() }];
+    histories[id][0].content = greeting();
     $('#chatChallenge').hidden = !hasChallenge;
-    showHelp(''); render(); panel.hidden = false;
+    showHelp(''); localize(); render(); panel.hidden = false;
     document.exitPointerLock?.();
     setTimeout(() => input.focus(), 30);
     onOpen?.(id);
+    onGreeting?.(id, greeting(), lang);
   }
   function close() {
     if (panel.hidden) return;
