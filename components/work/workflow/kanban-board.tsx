@@ -17,10 +17,12 @@ export function KanbanBoard({
   requests,
   clients,
   users,
+  filters,
 }: {
   requests: Request[];
   clients: Client[];
   users: WorkUserRecord[];
+  filters: { client?: string; assignee?: string };
 }) {
   const [optimistic, moveOptimistic] = useOptimistic(
     requests,
@@ -94,7 +96,7 @@ export function KanbanBoard({
                 return (
                   <Link
                     key={r.id}
-                    href={`/work/requests/${r.id}`}
+                    href={{ pathname: `/work/requests/${r.id}`, query: { ...filters, from: "workflow" } }}
                     draggable
                     onDragStart={() => setDragId(r.id)}
                     onDragEnd={() => setDragId(null)}

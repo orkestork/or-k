@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { Plus, Search, X } from "lucide-react";
 import type { WorkUserRecord } from "@/types/work/domain";
 import { CRM_STAGES, type CrmRecord, type CrmStage } from "@/lib/work/crm-types";
-import { moveCrmRecord, saveCrmRecord } from "@/lib/work/crm";
+import { deleteCrmRecord, moveCrmRecord, saveCrmRecord } from "@/lib/work/crm";
+import { ConfirmNamedDeletion } from "@/components/work/shared/confirm-named-deletion";
 import { PageHeader } from "@/components/work/shared/page-header";
 import { Button } from "@/components/work/ui/button";
 import { Input } from "@/components/work/ui/input";
@@ -18,7 +19,7 @@ const money = (n: number) => new Intl.NumberFormat("es-CO", { style: "currency",
 const closed = (r: CrmRecord) => r.stage === "ganado" || r.stage === "perdido";
 const field = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
 
-export function CrmWorkspace({ records, users, canEdit, preview }: { records: CrmRecord[]; users: WorkUserRecord[]; canEdit: boolean; preview: boolean }) {
+export function CrmWorkspace({ records, users, canEdit, canDelete, preview }: { records: CrmRecord[]; users: WorkUserRecord[]; canEdit: boolean; canDelete: boolean; preview: boolean }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("todos");
@@ -76,6 +77,23 @@ export function CrmWorkspace({ records, users, canEdit, preview }: { records: Cr
         {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
         {canEdit && <div className="mt-4 flex items-center gap-3"><Button disabled={pending} type="submit">{pending ? "Guardando…" : "Guardar prospecto"}</Button><p className="text-xs text-muted-foreground">Los procesos desiertos salen de las oportunidades abiertas y pueden retomarse moviéndolos a una etapa activa.</p></div>}
       </form>
+      {canDelete && current && (
+        <div className="border-t border-border pt-4">
+          <ConfirmNamedDeletion
+            name={current.company}
+            label="Eliminar prospecto"
+            fieldLabel="Nombre de la empresa"
+            onDelete={async (confirmation) => {
+              const result = await deleteCrmRecord(current.id, confirmation);
+              if (!result.error) {
+                setEditor(null);
+                toast.success("Prospecto eliminado");
+              }
+              return result;
+            }}
+          />
+        </div>
+      )}
     </Card>}
   </div>;
 }

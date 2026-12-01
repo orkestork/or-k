@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { CalendarClock, Cake, PartyPopper, Plane, Users } from "lucide-react";
 import { getAbsences, getHrProfiles, getMe, getPayrollParams, getPendingAbsences, getUsers } from "@/lib/work/data";
 import { PayrollParamsForm } from "@/components/work/hr/payroll-params";
+import { PayrollValue, PayrollVisibilityProvider, PayrollVisibilityToggle } from "@/components/work/hr/payroll-visibility";
 import { SalarySimulator } from "@/components/work/hr/salary-simulator";
 import { ABSENCE_LABEL, canAccessHr, isHr, seesPay, vacationBalance } from "@/lib/work/people";
 import { PageHeader } from "@/components/work/shared/page-header";
@@ -62,11 +63,12 @@ export default async function HrPage() {
     const f = fileOf(id);
     return f ? monthlyCost(f, payroll)?.company ?? 0 : 0;
   };
-  const payrollTotal = staff.reduce((a, u) => a + costOf(u.id), 0);
+  const canSeePay = seesPay(me);
+  const payrollTotal = canSeePay ? staff.reduce((a, u) => a + costOf(u.id), 0) : 0;
   const missing = staff.filter((u) => !fileOf(u.id)?.startDate);
 
   return (
-    <div className="mx-auto max-w-7xl">
+    <PayrollVisibilityProvider className="mx-auto max-w-7xl">
       <PageHeader title="Recursos humanos" description="Fichas del equipo, contratos, vacaciones y permisos." />
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -77,7 +79,7 @@ export default async function HrPage() {
       </div>
       {payrollTotal ? (
         <p className="-mt-2 mb-4 text-sm text-muted-foreground">
-          Nómina mensual estimada (empleados + contratistas): <span className="font-medium text-foreground">{money(payrollTotal)}</span>
+          Nómina mensual estimada (empleados + contratistas): <span className="font-medium text-foreground"><PayrollValue value={money(payrollTotal)} /></span>
         </p>
       ) : null}
 
@@ -107,13 +109,20 @@ export default async function HrPage() {
                     <th className="px-3 py-2 font-medium">Ingreso</th>
                     <th className="px-3 py-2 font-medium">Antigüedad</th>
                     <th className="px-3 py-2 text-right font-medium">Vacaciones disp.</th>
-                    <th className="px-3 py-2 text-right font-medium">Costo mensual</th>
+                    {canSeePay ? (
+                      <th className="px-3 py-2 text-right font-medium">
+                        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                          Costo mensual <PayrollVisibilityToggle />
+                        </div>
+                      </th>
+                    ) : null}
                     <th className="px-4 py-2 font-medium">Estado</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {staff.map((u) => {
                     const f = fileOf(u.id);
+                    const cost = canSeePay ? costOf(u.id) : 0;
                     const bal = vacationBalance(f?.startDate ?? null, absences.filter((a) => a.userId === u.id));
                     return (
                       <tr key={u.id} className="hover:bg-muted/40">
@@ -130,7 +139,11 @@ export default async function HrPage() {
                         <td className="px-3 py-2.5">{f?.startDate ? day(f.startDate) + " " + f.startDate.slice(0, 4) : "—"}</td>
                         <td className="px-3 py-2.5">{f?.startDate ? years(f.startDate) : "—"}</td>
                         <td className="px-3 py-2.5 text-right font-mono tabular-nums">{f?.startDate ? `${bal.available} d` : "—"}</td>
-                        <td className="px-3 py-2.5 text-right font-mono tabular-nums">{costOf(u.id) ? money(costOf(u.id)) : "—"}</td>
+                        {canSeePay ? (
+                          <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums">
+                            {cost ? <PayrollValue value={money(cost)} /> : "—"}
+                          </td>
+                        ) : null}
                         <td className="px-4 py-2.5">
                           {u.away ? (
                             <span className="rounded-full bg-tone-warn/15 px-2 py-0.5 text-xs text-tone-warn">
@@ -159,7 +172,7 @@ export default async function HrPage() {
             <p className="text-sm font-medium">Parámetros de nómina {payroll.year}</p>
             <PayrollParamsForm params={payroll} canEdit={isHr(me)} />
           </Card>
-          {seesPay(me) ? (
+          {canSeePay ? (
             <Card className="p-4">
               <SalarySimulator params={payroll} />
             </Card>
@@ -195,7 +208,7 @@ export default async function HrPage() {
           </SideList>
         </aside>
       </div>
-    </div>
+    </PayrollVisibilityProvider>
   );
 }
 

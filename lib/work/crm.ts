@@ -71,3 +71,27 @@ export async function moveCrmRecord(id: string, stage: CrmStage): Promise<{ erro
     return {};
   } catch (error) { return { error: error instanceof Error ? error.message : "No se pudo cambiar la etapa." }; }
 }
+
+export async function deleteCrmRecord(id: string, confirmation: string): Promise<{ error?: string }> {
+  const me = await getMe();
+  if (!me?.active || me.role !== "super_admin") {
+    return { error: "Solo la cuenta maestra puede eliminar prospectos." };
+  }
+
+  if (!supabaseConfigured) {
+    const rows = preview.__zceoCrm ?? [];
+    const record = rows.find((row) => row.id === id);
+    if (!record) return { error: "El prospecto ya no existe." };
+    if (record.company.trim() !== confirmation.trim()) return { error: "El nombre de confirmación no coincide." };
+    preview.__zceoCrm = rows.filter((row) => row.id !== id);
+  } else {
+    const sb = await createClient();
+    const { data, error } = await sb.rpc("work_confirm_crm_delete", { target_id: id, confirmation });
+    if (error?.code === "P0001") return { error: error.message };
+    if (error) return { error: "No se pudo eliminar el prospecto." };
+    if (!data) return { error: "El prospecto ya no existe." };
+  }
+
+  revalidatePath("/work/crm");
+  return {};
+}

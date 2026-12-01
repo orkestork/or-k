@@ -53,7 +53,7 @@ export default async function WorkflowPage({
           </span>
         </div>
       </PageHeader>
-      <KanbanBoard key={`${sp.client ?? ""}-${sp.assignee ?? ""}`} requests={board} clients={clients} users={users} />
+      <KanbanBoard key={`${sp.client ?? ""}-${sp.assignee ?? ""}`} requests={board} clients={clients} users={users} filters={sp} />
     </div>
   );
 }

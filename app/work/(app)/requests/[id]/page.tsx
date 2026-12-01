@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  ArrowLeft,
   FileText,
   History,
   CheckCircle2,
@@ -71,10 +72,12 @@ export async function generateMetadata({
 
 export default async function RequestDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ from?: string; client?: string; assignee?: string }>;
 }) {
-  const { id } = await params;
+  const [{ id }, { from, client: clientFilter, assignee: assigneeFilter }] = await Promise.all([params, searchParams]);
   const request = await getRequest(id);
   if (!request) notFound();
 
@@ -106,9 +109,18 @@ export default async function RequestDetailPage({
 
   return (
     <div className="mx-auto max-w-7xl">
-      <Suspense fallback={null}>
-        <BackLink fallbackHref={"/work/requests"} fallbackLabel={"Solicitudes"} />
-      </Suspense>
+      {from === "workflow" ? (
+        <Link
+          href={{ pathname: "/work/workflow", query: { ...(clientFilter && { client: clientFilter }), ...(assigneeFilter && { assignee: assigneeFilter }) } }}
+          className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" /> Workflow
+        </Link>
+      ) : (
+        <Suspense fallback={null}>
+          <BackLink fallbackHref="/work/requests" fallbackLabel="Solicitudes" />
+        </Suspense>
+      )}
 
       <PageHeader
         title={
