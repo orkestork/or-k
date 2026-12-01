@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { EMPTY_HR, getAbsenceHistory, getHrDocuments, getHrProfile, getMe, getPayrollParams, getUser, getUsers } from "@/lib/work/data";
-import { isHr, readsHr, seesPay, vacationBalance } from "@/lib/work/people";
+import { canAccessHr, isHr, readsHr, seesPay, vacationBalance } from "@/lib/work/people";
 import { PageHeader } from "@/components/work/shared/page-header";
 import { PersonAvatar } from "@/components/work/shared/people";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/work/ui/card";
@@ -17,18 +17,21 @@ export const metadata: Metadata = { title: "Ficha de empleado · O R-K WORK" };
 
 export default async function HrFilePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [me, person, users] = await Promise.all([getMe(), getUser(id), getUsers()]);
+  const me = await getMe();
+  if (!me) redirect("/work/login");
+  if (!canAccessHr(me)) redirect("/work/home");
+
+  const [person, users] = await Promise.all([getUser(id), getUsers()]);
   if (!person) notFound();
   const isSelf = me?.id === person.id;
   const hr = isHr(me);
   const hrRead = readsHr(me);
   const pay = seesPay(me);
   const manages = person.managerId === me?.id;
-  if (!isSelf && !hrRead && !pay && !manages) redirect("/work/hr");
 
   const [file, documents, absences, payroll] = await Promise.all([
-    isSelf || hrRead || pay ? getHrProfile(id) : Promise.resolve(null),
-    isSelf || hrRead ? getHrDocuments(id) : Promise.resolve([]),
+    getHrProfile(id),
+    hrRead ? getHrDocuments(id) : Promise.resolve([]),
     getAbsenceHistory(id),
     getPayrollParams(),
   ]);
@@ -40,11 +43,9 @@ export default async function HrFilePage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="mx-auto max-w-7xl">
-      {hrRead || pay ? (
-        <Link href="/work/hr" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="size-4" /> Recursos humanos
-        </Link>
-      ) : null}
+      <Link href="/work/hr" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> Recursos humanos
+      </Link>
       <PageHeader
         title={
           <span className="flex items-center gap-3">
@@ -62,16 +63,14 @@ export default async function HrFilePage({ params }: { params: Promise<{ id: str
 
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
         <div className="flex flex-col gap-4">
-          {isSelf || hrRead || pay ? (
-            <Card className="gap-0 py-0">
-              <CardHeader className="border-b border-border py-3">
-                <CardTitle className="text-sm">Ficha</CardTitle>
-              </CardHeader>
-              <CardContent className="p-4">
-                <HrProfileForm profile={profile} canEditAll={hr} canEditPersonal={isSelf} showPay={pay || isSelf} params={payroll} />
-              </CardContent>
-            </Card>
-          ) : null}
+          <Card className="gap-0 py-0">
+            <CardHeader className="border-b border-border py-3">
+              <CardTitle className="text-sm">Ficha</CardTitle>
+            </CardHeader>
+            <CardContent className="p-4">
+              <HrProfileForm profile={profile} canEditAll={hr} canEditPersonal={hr} showPay={pay} params={payroll} />
+            </CardContent>
+          </Card>
 
           <Card className="gap-0 py-0">
             <CardHeader className="border-b border-border py-3">
@@ -102,13 +101,13 @@ export default async function HrFilePage({ params }: { params: Promise<{ id: str
             </CardContent>
           </Card>
 
-          {isSelf || hrRead ? (
+          {hrRead ? (
             <Card className="gap-0 py-0">
               <CardHeader className="border-b border-border py-3">
                 <CardTitle className="text-sm">Documentos · {documents.length}</CardTitle>
               </CardHeader>
               <CardContent className="p-4">
-                <HrDocuments userId={id} documents={documents} canUpload={isSelf || hr} canDelete={hr} />
+                <HrDocuments userId={id} documents={documents} canUpload={hr} canDelete={hr} />
               </CardContent>
             </Card>
           ) : null}
@@ -138,7 +137,7 @@ export default async function HrFilePage({ params }: { params: Promise<{ id: str
               <p className="text-muted-foreground">Contrato</p>
               <p className="font-medium">{CONTRACT_LABEL[file.contractType]}</p>
               {file.startDate ? <p className="text-xs text-muted-foreground">Desde {day(file.startDate)}{file.endDate ? ` hasta ${day(file.endDate)}` : ""}</p> : null}
-              {(pay || isSelf) && file.salary ? (
+              {pay && file.salary ? (
                 <p className="text-xs">
                   {money(file.salary)} <span className="text-muted-foreground">{PERIOD_LABEL[file.salaryPeriod]}</span>
                 </p>

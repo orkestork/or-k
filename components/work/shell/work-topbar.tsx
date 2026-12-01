@@ -26,7 +26,7 @@ import {
 } from "@/components/work/ui/avatar";
 import { ThemeToggle } from "@/components/work/theme/theme-toggle";
 import { WorkSidebar } from "./work-sidebar";
-import { seesAll, seesFinance } from "@/lib/work/people";
+import { canAccessHr, seesAll, seesFinance } from "@/lib/work/people";
 import { CommandPalette } from "./command-palette";
 import { NotificationBell } from "./notification-bell";
 
@@ -64,14 +64,14 @@ export function WorkTopbar({
         </SheetTrigger>
         <SheetContent side="left" className="w-64 p-0">
           <SheetTitle className="sr-only">Navegación</SheetTitle>
-          <WorkSidebar canSeeAll={seesAll(user)} canSeeFinance={seesFinance(user)} />
+          <WorkSidebar canSeeAll={seesAll(user)} canSeeFinance={seesFinance(user)} canSeeHr={canAccessHr(user)} />
         </SheetContent>
       </Sheet>
 
       <h1 className="text-sm font-medium">{title}</h1>
 
       <div className="ml-auto flex items-center gap-2">
-        <CommandPalette canSeeAll={seesAll(user)} canSeeFinance={seesFinance(user)} />
+        <CommandPalette canSeeAll={seesAll(user)} canSeeFinance={seesFinance(user)} canSeeHr={canAccessHr(user)} />
         <ThemeToggle />
         <NotificationBell notifications={notifications} />
         <DropdownMenu>

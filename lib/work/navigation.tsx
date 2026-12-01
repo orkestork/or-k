@@ -26,6 +26,7 @@ export type WorkNavItem = {
   managersOnly?: boolean;
   /** Only for finance + direction (see seesFinance). */
   financeOnly?: boolean;
+  hrOnly?: boolean;
 };
 
 export type WorkNavGroup = {
@@ -68,7 +69,7 @@ export const WORK_NAV: WorkNavGroup[] = [
     items: [
       { label: "Prospectos", href: "/work/crm", icon: ContactRound, managersOnly: true },
       { label: "Team", href: "/work/team", icon: SquareStack },
-      { label: "Recursos humanos", href: "/work/hr", icon: HeartHandshake },
+      { label: "Recursos humanos", href: "/work/hr", icon: HeartHandshake, hrOnly: true },
     ],
   },
   {

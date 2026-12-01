@@ -123,6 +123,8 @@ export const readsHr = (who: Who) => permission(who, "hr") !== "none";
 /** May read salaries (mirrors work_sees_pay). */
 export const seesPay = (who: Who) => permission(who, "pay") !== "none";
 
+export const canAccessHr = (who: Who) => readsHr(who) || seesPay(who);
+
 const nextDay = (ymd: string) => new Date(Date.parse(`${ymd}T12:00:00`) + 86_400_000).toLocaleDateString("en-CA");
 
 const businessDays = (from: string, to: string) => {

@@ -5,7 +5,7 @@ import type { WorkUser } from "@/lib/work/auth/session";
 import type { Notification } from "@/types/work/domain";
 import { WORK_NAV } from "@/lib/work/navigation";
 import { WorkSidebar } from "./work-sidebar";
-import { seesAll, seesFinance } from "@/lib/work/people";
+import { canAccessHr, seesAll, seesFinance } from "@/lib/work/people";
 import { WorkTopbar } from "./work-topbar";
 import { NavTrailRecorder } from "./nav-trail";
 import { Suspense } from "react";
@@ -35,7 +35,7 @@ export function WorkShell({
   return (
     <div className="grid min-h-dvh grid-cols-1 md:grid-cols-[15rem_1fr]">
       <aside className="sticky top-0 hidden h-dvh border-r border-border md:block">
-        <WorkSidebar canSeeAll={seesAll(user)} canSeeFinance={seesFinance(user)} />
+        <WorkSidebar canSeeAll={seesAll(user)} canSeeFinance={seesFinance(user)} canSeeHr={canAccessHr(user)} />
       </aside>
 
       <div className="flex min-w-0 flex-col">

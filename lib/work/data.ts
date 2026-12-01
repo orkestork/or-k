@@ -2125,7 +2125,7 @@ export async function saveAbsence(input: Omit<Absence, "id" | "status" | "decide
       [person?.managerId, ...(hrPeople ?? []).map((h) => h.id as string)],
       "approval",
       `${me.name.split(" ")[0]} pidió ${ABSENCE_LABEL[input.kind].toLowerCase()} del ${input.startOn} al ${input.endOn}`,
-      `/work/hr`,
+      `/work/team/${input.userId}`,
     );
     return;
   }
@@ -2157,7 +2157,7 @@ export async function decideAbsence(id: string, decision: "approved" | "rejected
     [a.userId],
     "approval",
     `${me.name.split(" ")[0]} ${decision === "approved" ? "aprobó" : "rechazó"} tu solicitud de ${ABSENCE_LABEL[a.kind].toLowerCase()} (${a.startOn} → ${a.endOn})`,
-    `/work/hr/${a.userId}`,
+    `/work/team/${a.userId}`,
   );
   if (decision === "approved" && a.substituteId) {
     const person = await getUser(a.userId);
@@ -2264,7 +2264,7 @@ export const EMPTY_HR = (userId: string): HrProfile => ({
   workDescription: "",
 });
 
-/** One employee file (RLS: self, HR, finance). Null when not visible. */
+/** One employee file. Null when not visible. */
 export async function getHrProfile(userId: string): Promise<HrProfile | null> {
   if (!supabaseConfigured) return null;
   const supabase = await sb();
@@ -2280,7 +2280,7 @@ export async function getHrProfiles(): Promise<HrProfile[]> {
 
 export async function saveHrProfile(profile: HrProfile) {
   if (!supabaseConfigured) throw new Error("Requiere Supabase");
-  await requireMe();
+  if (!isHr(await requireMe())) throw new Error("Sin permiso para editar fichas");
   const supabase = await sb();
   const row = {
       user_id: profile.userId,
@@ -2338,6 +2338,7 @@ export async function getPayrollParams(): Promise<ReturnType<typeof resolvePayro
 export async function savePayrollParams(params: PayrollParams) {
   if (!supabaseConfigured) throw new Error("Requiere Supabase");
   const me = await requireMe();
+  if (!isHr(me)) throw new Error("Sin permiso para editar parámetros de nómina");
   const supabase = await sb();
   check(await supabase.from("org_settings").upsert({ key: "payroll", value: params, updated_by: me.id, updated_at: new Date().toISOString() }));
 }
@@ -2367,6 +2368,7 @@ export async function getHrDocuments(userId: string): Promise<HrDocument[]> {
 export async function addHrDocument(input: { userId: string; category: HrDocument["category"]; name: string; size: number; storagePath: string }) {
   if (!supabaseConfigured) throw new Error("Requiere Supabase");
   const me = await requireMe();
+  if (!isHr(me)) throw new Error("Sin permiso para subir documentos de RR. HH.");
   const supabase = await sb();
   check(
     await supabase.from("hr_documents").insert({
@@ -2382,7 +2384,7 @@ export async function addHrDocument(input: { userId: string; category: HrDocumen
 
 export async function deleteHrDocument(id: string) {
   if (!supabaseConfigured) throw new Error("Requiere Supabase");
-  await requireMe();
+  if (!isHr(await requireMe())) throw new Error("Sin permiso para eliminar documentos de RR. HH.");
   const supabase = await sb();
   const { data } = await supabase.from("hr_documents").select("storage_path").eq("id", id).maybeSingle();
   check(await supabase.from("hr_documents").delete().eq("id", id));

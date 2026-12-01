@@ -25,7 +25,7 @@ const KIND = {
 } as const;
 
 /** ⌘K / Ctrl+K: jump to any request, client, project, person or page. */
-export function CommandPalette({ canSeeAll = true, canSeeFinance = false }: { canSeeAll?: boolean; canSeeFinance?: boolean }) {
+export function CommandPalette({ canSeeAll = true, canSeeFinance = false, canSeeHr = false }: { canSeeAll?: boolean; canSeeFinance?: boolean; canSeeHr?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [term, setTerm] = useState("");
@@ -60,7 +60,7 @@ export function CommandPalette({ canSeeAll = true, canSeeFinance = false }: { ca
 
   const q = term.trim().toLowerCase();
   const pages = WORK_NAV.flatMap((g) => g.items).filter(
-    (i) => (canSeeAll || !i.managersOnly) && (canSeeFinance || !i.financeOnly) && (!q || i.label.toLowerCase().includes(q)),
+    (i) => (canSeeAll || !i.managersOnly) && (canSeeFinance || !i.financeOnly) && (canSeeHr || !i.hrOnly) && (!q || i.label.toLowerCase().includes(q)),
   );
   const grouped = (Object.keys(KIND) as (keyof typeof KIND)[])
     .map((k) => ({ kind: k, items: hits.filter((h) => h.kind === k) }))

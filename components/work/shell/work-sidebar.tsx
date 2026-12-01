@@ -9,15 +9,17 @@ export function WorkSidebar({
   className,
   canSeeAll = true,
   canSeeFinance = false,
+  canSeeHr = false,
 }: {
   className?: string;
   canSeeAll?: boolean;
   canSeeFinance?: boolean;
+  canSeeHr?: boolean;
 }) {
   const pathname = usePathname();
   const nav = WORK_NAV.map((g) => ({
     ...g,
-    items: g.items.filter((i) => (canSeeAll || !i.managersOnly) && (canSeeFinance || !i.financeOnly)),
+    items: g.items.filter((i) => (canSeeAll || !i.managersOnly) && (canSeeFinance || !i.financeOnly) && (canSeeHr || !i.hrOnly)),
   })).filter(
     (g) => g.items.length,
   );
