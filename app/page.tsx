@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import UtsSphere from "@/components/uts-sphere";
 import RegionalPresence from "@/components/regional-presence";
 import HomeShowreel from "@/components/home-showreel";
@@ -88,13 +89,13 @@ export default function Home() {
   const [howOpen, setHowOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const [howProgress, setHowProgress] = useState(0);
+  const [servicePhase, setServicePhase] = useState(0);
   const [activeUtsAxis,setActiveUtsAxis] = useState<"X"|"Y"|"Z"|null>(null);
   const home = useRef<HTMLElement>(null);
   const cursor = useRef<HTMLDivElement>(null);
   const scrollProgress = useRef<HTMLDivElement>(null);
   const howRail = useRef<HTMLDivElement>(null);
   const howTarget = useRef<number | null>(null);
-  const howWheelLocked = useRef(false);
   const audioContext = useRef<AudioContext | null>(null);
   const audioGain = useRef<GainNode | null>(null);
   const audioOscillators = useRef<OscillatorNode[]>([]);
@@ -315,17 +316,17 @@ export default function Home() {
     gain.gain.linearRampToValueAtTime(next ? .018 : 0,context.currentTime+.7);
     setSoundEnabled(next);
   };
-  const moveHowWithWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    const rail=event.currentTarget;
-    const delta=Math.abs(event.deltaY)>=Math.abs(event.deltaX)?event.deltaY:event.deltaX;
-    if(Math.abs(delta)<8||howWheelLocked.current) return;
-    const current=Math.round(rail.scrollLeft/rail.clientWidth);
-    const next=Math.max(0,Math.min(utsStory.length,current+(delta>0?1:-1)));
-    if(next===current) return;
-    howWheelLocked.current=true;
-    rail.scrollTo({left:next*rail.clientWidth,behavior:"smooth"});
-    window.setTimeout(()=>{howWheelLocked.current=false;},650);
+  const moveServicePhase = (direction: number) =>
+    setServicePhase(current => (current + direction + services.length) % services.length);
+  const moveHow = (direction: number) => {
+    const rail = howRail.current;
+    if (!rail) return;
+    const current = Math.round(rail.scrollLeft / rail.clientWidth);
+    const next = (current + direction + utsStory.length + 1) % (utsStory.length + 1);
+    rail.scrollTo({
+      left: next * rail.clientWidth,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
   };
   const openHowAt = (index:number) => {
     howTarget.current=[1,2,3][index];
@@ -349,7 +350,7 @@ export default function Home() {
     {howOpen&&<div className="howOverlay" role="dialog" aria-modal="true" aria-label="Cómo funciona O R-K">
       <header className="howHeader"><img src="/assets/brand/ork-logo-papel.svg" alt="O R-K"/><span>Understand · Transform · Scale</span><button type="button" onClick={()=>setHowOpen(false)} aria-label="Cerrar">Cerrar <b>×</b></button></header>
       <div className="howProgress"><i style={{transform:`scaleX(${howProgress})`}}/></div>
-      <div className="howRail" ref={howRail} onScroll={(event)=>{const el=event.currentTarget;setHowProgress(el.scrollLeft/(el.scrollWidth-el.clientWidth));}} onWheel={moveHowWithWheel}>
+      <div className="howRail" ref={howRail} onScroll={(event)=>{const el=event.currentTarget;setHowProgress(el.scrollLeft/(el.scrollWidth-el.clientWidth));}}>
         <section className="howIntroPanel">
           <video className="howCoverMotion" muted loop playsInline preload="metadata" poster="/assets/ork-home-whale-poster.png"><source src="/assets/ork-home-whale.mp4" type="video/mp4"/></video><div className="howCoverVeil"/>
           <span className="howEyebrow">Una forma de avanzar juntos / UTS by O R-K</span>
@@ -358,7 +359,6 @@ export default function Home() {
           <p>UTS es nuestra manera de acompañar a una empresa desde la claridad hasta el crecimiento. Primero entendemos contigo, después transformamos lo necesario y, cuando todo está listo, escalamos lo que funciona.</p>
           <div className="howMethodRule"><b>Nuestra regla</b><span>No cambiamos lo que aún no entendemos. No hacemos crecer algo que todavía no está preparado.</span></div>
           <button type="button" onClick={()=>{const rail=howRail.current;if(rail) rail.scrollLeft=rail.clientWidth;}}>Descubre cómo funciona <b>→</b></button>
-          <small>Desplázate para continuar · También puedes usar el trackpad</small>
         </section>
         {utsStory.map((slide,index)=><section className={`utsStoryPanel${slide.media?" hasMedia":""}${slide.number==="02"?" hasSphere":""}`} key={slide.number}>
           {slide.media&&<><video className="utsStoryMedia" muted loop playsInline preload="metadata"><source src={slide.media} type="video/mp4"/></video><div className="utsStoryVeil"/></>}
@@ -369,9 +369,10 @@ export default function Home() {
             {slide.quote&&<blockquote>{slide.quote}</blockquote>}
             {slide.cta&&<a className="utsStoryCta" href="/formulario">Conversemos sobre tu empresa <b>↗</b></a>}
           </div>
-          <button className="howNext" type="button" onClick={()=>{const rail=howRail.current;if(!rail)return;rail.scrollLeft=index===utsStory.length-1?0:rail.scrollLeft+rail.clientWidth;}} aria-label={index===utsStory.length-1?"Volver al inicio":"Siguiente escena"}>{index===utsStory.length-1?"↺":"→"}</button>
         </section>)}
       </div>
+      <button className="utsArrow utsArrowPrevious" type="button" aria-label="Escena anterior" onClick={() => moveHow(-1)}><ChevronLeft aria-hidden="true" /></button>
+      <button className="utsArrow utsArrowNext" type="button" aria-label="Escena siguiente" onClick={() => moveHow(1)}><ChevronRight aria-hidden="true" /></button>
     </div>}
 
     {teamOpen&&<div className="teamOverlay" role="dialog" aria-modal="true" aria-label="Conoce nuestro equipo">
@@ -450,7 +451,18 @@ export default function Home() {
       <span className="sectionNo">01 / UTS METHOD</span>
       <UtsMotion />
       <div className="serviceBrief utsBrief"><h2 aria-label={tr("Una lógica para trabajar sobre el negocio completo.",lang)}>{tr("Una lógica para trabajar sobre el negocio completo.",lang).split(" ").map((word,wi)=><Fragment key={`${word}-${wi}`}>{wi>0&&" "}<span className="utsWord" aria-hidden="true"><span style={{"--w":wi} as React.CSSProperties}>{word}</span></span></Fragment>)}</h2><div><span>UTS by O R-K</span></div></div>
-      <div className="serviceCards">{services.map((service,i)=><article className="serviceCard" role="button" tabIndex={0} aria-label={`Abrir faceta ${service.title}`} style={{"--card-delay":`${i * .13}s`} as React.CSSProperties} key={service.title} onClick={()=>openHowAt(i)} onKeyDown={(event)=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();openHowAt(i);}}} onPointerEnter={(event)=>{if(window.matchMedia("(hover:hover) and (prefers-reduced-motion: no-preference)").matches){const video=event.currentTarget.querySelector("video");if(video) void video.play().catch(()=>{});}}} onPointerLeave={(event)=>{if(window.matchMedia("(hover:hover)").matches){const video=event.currentTarget.querySelector("video");if(video){video.pause();video.currentTime=0;}}}}><div className="serviceSticky"><span className="serviceNumber">0{i+1}</span><div className="serviceMedia"><img src={service.media} alt="" loading="lazy" decoding="async"/>{service.motion&&<video className="serviceHoverVideo" muted loop playsInline preload="none" poster={service.media}><source src={service.motion} type="video/mp4"/></video>}</div><span className="serviceLabel">{service.axis}</span><h3><span className="rollText" aria-label={tr(service.title,lang)}>{Array.from(tr(service.title,lang)).map((char,ci)=><span className="rollChar" aria-hidden="true" data-char={char} style={{"--i":ci} as React.CSSProperties} key={ci}>{char}</span>)}</span><b>↗</b></h3><p>{service.desc}</p><div className="serviceFocus"><span>Qué trabajamos</span><ul>{service.focus.map((item)=><li key={item}>{item}</li>)}</ul></div><span className="serviceCta"><i aria-hidden="true"/>Ver la fase</span></div></article>)}</div>
+      <div className="utsCarousel" role="region" aria-label="Fases del método UTS" onKeyDown={(event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const direction = event.key === "ArrowRight" ? 1 : -1;
+        event.currentTarget.querySelector<HTMLButtonElement>(direction === 1 ? ".utsArrowNext" : ".utsArrowPrevious")?.focus({ preventScroll: true });
+        moveServicePhase(direction);
+      }}>
+      <div className="serviceCards" id="uts-phases" style={{"--x":servicePhase} as React.CSSProperties}>{services.map((service,i)=><article className="serviceCard" role="button" data-active={i===servicePhase} inert={i!==servicePhase} tabIndex={i===servicePhase?0:-1} aria-label={`Abrir faceta ${service.title}`} style={{"--card-delay":`${i * .13}s`} as React.CSSProperties} key={service.title} onClick={()=>openHowAt(i)} onKeyDown={(event)=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();openHowAt(i);}}} onPointerEnter={(event)=>{if(window.matchMedia("(hover:hover) and (prefers-reduced-motion: no-preference)").matches){const video=event.currentTarget.querySelector("video");if(video) void video.play().catch(()=>{});}}} onPointerLeave={(event)=>{if(window.matchMedia("(hover:hover)").matches){const video=event.currentTarget.querySelector("video");if(video){video.pause();video.currentTime=0;}}}}><div className="serviceSticky"><span className="serviceNumber">0{i+1}</span><div className="serviceMedia"><img src={service.media} alt="" loading="lazy" decoding="async"/>{service.motion&&<video className="serviceHoverVideo" muted loop playsInline preload="none" poster={service.media}><source src={service.motion} type="video/mp4"/></video>}</div><span className="serviceLabel">{service.axis}</span><h3><span className="rollText" aria-label={tr(service.title,lang)}>{Array.from(tr(service.title,lang)).map((char,ci)=><span className="rollChar" aria-hidden="true" data-char={char} style={{"--i":ci} as React.CSSProperties} key={ci}>{char}</span>)}</span><b>↗</b></h3><p>{service.desc}</p><div className="serviceFocus"><span>Qué trabajamos</span><ul>{service.focus.map((item)=><li key={item}>{item}</li>)}</ul></div><span className="serviceCta"><i aria-hidden="true"/>Ver la fase</span></div></article>)}</div>
+        <button className="utsArrow utsArrowPrevious" type="button" aria-controls="uts-phases" aria-label="Fase anterior" onClick={() => moveServicePhase(-1)}><ChevronLeft aria-hidden="true" /></button>
+        <button className="utsArrow utsArrowNext" type="button" aria-controls="uts-phases" aria-label="Fase siguiente" onClick={() => moveServicePhase(1)}><ChevronRight aria-hidden="true" /></button>
+        <span className="sr-only" aria-live="polite">{tr(services[servicePhase].title, lang)} · {servicePhase + 1} / {services.length}</span>
+      </div>
       </div>
     </section>
 

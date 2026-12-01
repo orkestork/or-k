@@ -106,9 +106,9 @@
 
 /* WebGL liquid surface replaces the DOM image */
 .utsLiquid { position: absolute; z-index: 3; pointer-events: none; }
-.services.utsGL .serviceMedia { background: transparent !important; overflow: visible; }
-.services.utsGL .serviceMedia > img,
-.services.utsGL .serviceMedia > video { opacity: 0 !important; }
+.services.utsGL .hasLiquid .serviceMedia { background: transparent !important; overflow: visible; }
+.services.utsGL .hasLiquid .serviceMedia > img,
+.services.utsGL .hasLiquid .serviceMedia > video { opacity: 0 !important; }
 .services.utsGL .serviceCard:before { z-index: 4; }
 
 /* Title letters roll to violet on hover */
@@ -137,39 +137,23 @@
   .rollChar { transition: none; }
 }
 
-/* ---------- Desktop: horizontal method. The section pins and the phases slide sideways. ---------- */
+/* ---------- Desktop: manually selected horizontal phases ---------- */
 .services.utsScenes, .editorialIdentity .services.utsScenes { overflow: clip !important; }
 .services.utsScenes .utsPathWrap { display: none; }
-/* Scroll distance for the horizontal track (sticky can't travel into padding, so use real content). */
-.services.utsScenes .utsStage::after { content: ""; display: block; height: 230vh; }
 .services.utsScenes .utsStage > .sectionNo { display: flex; justify-content: center; }
 .services.utsScenes .utsBrief { flex-direction: column; align-items: center; gap: 22px; margin: 3vw auto 0; padding: 0; border: 0; text-align: center; }
 .services.utsScenes .utsBrief h2 { justify-content: center; max-width: 14em; margin: 0 auto; }
 
 .services.utsScenes .serviceCards,
 .editorialIdentity .services.utsScenes .serviceCards {
-  --x: 0;
-  --xp: 0;
-  position: sticky;
-  top: 0;
+  position: relative;
   display: flex;
   flex-wrap: nowrap;
   width: 100vw;
   height: 100vh;
-  margin: 8vh 0 0 calc(50% - 50vw) !important;
+  margin: 0 !important;
   padding: 0;
-  overflow: hidden;
-}
-/* Progress bar + phase counter along the bottom */
-.services.utsScenes .serviceCards::after {
-  content: "";
-  position: absolute;
-  z-index: 5;
-  left: 7vw;
-  right: 7vw;
-  bottom: 4.5vh;
-  height: 2px;
-  background: linear-gradient(90deg, var(--ork-pink, #7C3CFF) calc(var(--xp) * 100%), rgba(11, 7, 16, .14) 0);
+  overflow: clip;
 }
 .services.utsScenes .serviceCard,
 .services.utsScenes.isVisible .serviceCard,
@@ -182,13 +166,13 @@
   opacity: 1;
   transform: none;
   translate: calc(var(--x) * -100vw) 0;
-  transition: none;
-  cursor: default;
+  transition: translate .55s cubic-bezier(.22, .75, .2, 1);
+  cursor: pointer;
   will-change: translate;
 }
 .services.utsScenes .serviceCard:before { display: none; }
 .services.utsScenes .serviceSticky {
-  --e: 0;
+  --e: 1;
   --leave: 0;
   position: relative;
   height: 100vh;
@@ -202,7 +186,20 @@
 }
 .services.utsScenes .serviceCard[data-side="left"] .serviceSticky { padding-left: 57vw; }
 .services.utsScenes .serviceSticky::after { display: none; }
-.services.utsScenes .serviceMedia { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.services.utsScenes .serviceMedia {
+  position: absolute;
+  inset: max(110px, 15vh) 0 12vh 50%;
+  aspect-ratio: auto;
+  overflow: hidden;
+  border-radius: 24px 0 0 24px;
+  pointer-events: none;
+}
+.services.utsScenes .serviceCard[data-side="left"] .serviceMedia {
+  inset-inline: 0 50%;
+  border-radius: 0 24px 24px 0;
+}
+.services.utsScenes .serviceCard.hasLiquid .serviceMedia { opacity: 0; }
+.services.utsScenes .serviceMedia img { margin: 0; height: 100%; }
 .utsLiquidFull { inset: 0; width: 100%; height: 100%; z-index: 1; }
 
 /* Text column: each line rises in after the previous one */
@@ -274,4 +271,67 @@
 .services.utsScenes .serviceCard:hover .serviceCta { background: var(--ork-ink, #0B0710); color: #fff; }
 .services.utsScenes .serviceCard:hover .serviceCta i { transform: scale(1.8); }
 .rollText { overflow: visible clip; overflow-clip-margin: 0; }
-/* Tighter hand-off between phases */
+/* Manual navigation. The page scroll stays vertical. */
+.utsCarousel {
+  position: relative;
+  width: 100vw;
+  margin: clamp(32px, 8vh, 88px) 0 0 calc(50% - 50vw);
+}
+.utsArrow {
+  position: absolute;
+  z-index: 6;
+  top: 50%;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid #0b071024;
+  border-radius: 50%;
+  background: #fff;
+  color: #0b0710;
+  box-shadow: 0 4px 18px #0b071014;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.utsArrow:hover { background: var(--ork-pink, #7c3cff); color: #fff; }
+.utsArrow:focus-visible { outline: 2px solid var(--ork-pink, #7c3cff); outline-offset: 3px; }
+.utsArrowPrevious { left: clamp(8px, 1.45vw, 26px); }
+.utsArrowNext { right: clamp(8px, 1.45vw, 26px); }
+.howOverlay .howRail { overflow-x: hidden; }
+
+.editorialIdentity .services:not(.utsScenes) .utsCarousel .serviceCards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  margin: 0 auto;
+  padding: 0;
+  max-width: 760px;
+  width: calc(100% - 112px);
+}
+.editorialIdentity .services:not(.utsScenes) .utsCarousel .serviceCard[data-active="false"] { display: none; }
+.editorialIdentity .services:not(.utsScenes) .utsCarousel .serviceCard[data-active="true"] {
+  grid-area: 1 / 1;
+  margin: 0 !important;
+  animation: none !important;
+  opacity: 1;
+  transform: none;
+}
+.services:not(.utsScenes) .utsCarousel .serviceCard[data-active="true"] .serviceMedia {
+  clip-path: none;
+  animation: none !important;
+}
+.services:not(.utsScenes) .utsCarousel .serviceCard[data-active="true"] :is(.serviceLabel, h3, p) {
+  opacity: 1;
+  transform: none;
+}
+
+@media (max-width: 600px) {
+  .editorialIdentity .services:not(.utsScenes) .utsCarousel .serviceCards { width: calc(100% - 88px); }
+  .utsArrow { width: 34px; height: 34px; }
+  .utsArrow svg { width: 19px; }
+  .utsCarousel > .utsArrow { top: clamp(60px, 28vw, 180px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .services.utsScenes .serviceCard { transition: none; }
+}

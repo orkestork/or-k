@@ -23,16 +23,14 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /**
  * UTS Method.
- * Desktop ("scenes"): each phase gets its own pinned moment. The image starts as a
+ * Desktop ("scenes"): the arrows control the panels. The image starts as a
  * zig-zag card (right → left → right), grows to almost full screen with the liquid
  * wave and turns from violet duotone to real colour, then shrinks and leaves while
  * the next phase takes over.
- * Mobile ("flow"): simple zig-zag column with a line that draws with the scroll.
+ * Smaller screens use the same manual controls with static media.
  */
 export default function UtsMotion() {
   const anchor = useRef<HTMLDivElement>(null);
-  const svg = useRef<SVGSVGElement>(null);
-  const path = useRef<SVGPathElement>(null);
 
   useEffect(() => {
     const section = anchor.current?.closest("section");
@@ -43,7 +41,6 @@ export default function UtsMotion() {
     section.classList.add("utsFx", sceneMode ? "utsScenes" : "utsFlow");
     const cards = Array.from(section.querySelectorAll<HTMLElement>(".serviceCard"));
     const brief = section.querySelector<HTMLElement>(".utsBrief");
-    const row = section.querySelector<HTMLElement>(".serviceCards");
     cards.forEach((card, i) => {
       card.style.setProperty("--k", String(i));
       card.dataset.side = i % 2 === 0 ? "right" : "left";
@@ -66,43 +63,9 @@ export default function UtsMotion() {
       if (brief) reveal.observe(brief);
     }
 
-    /* ---------- Flow mode: connecting line ---------- */
-    let samples: number[] = [];
-    const drawPath = () => {
-      const p = path.current;
-      const s = svg.current;
-      if (sceneMode || !p || !s || !row) return;
-      const box = stage.getBoundingClientRect();
-      const w = stage.clientWidth;
-      const h = stage.scrollHeight;
-      s.setAttribute("viewBox", `0 0 ${w} ${h}`);
-      s.style.height = `${h}px`;
-      const start = brief ? brief.getBoundingClientRect().bottom - box.top + 30 : 0;
-      let d = `M ${w / 2} ${start}`;
-      let prev = { x: w / 2, y: start };
-      cards.forEach((card) => {
-        const media = card.querySelector<HTMLElement>(".serviceMedia") ?? card;
-        const x0 = card.offsetLeft + media.offsetLeft;
-        const y0 = card.offsetTop + media.offsetTop + (row.offsetTop || 0);
-        const mw = media.offsetWidth;
-        const mh = media.offsetHeight;
-        const right = card.dataset.side === "right";
-        const tx = right ? x0 : x0 + mw;
-        const ty = y0 + mh * .5;
-        const midY = (prev.y + ty) / 2;
-        d += ` C ${prev.x} ${midY}, ${tx} ${midY}, ${tx} ${ty}`;
-        prev = { x: right ? x0 + mw : x0, y: ty };
-        d += ` L ${prev.x} ${prev.y}`;
-      });
-      p.setAttribute("d", d);
-      const total = p.getTotalLength();
-      samples = Array.from({ length: 401 }, (_, i) => p.getPointAtLength((total * i) / 400).y);
-    };
-
     /* ---------- Liquid surfaces ---------- */
-    const coarse = window.matchMedia("(hover: none)").matches;
     const surfaces: Surface[] = [];
-    if (!reduced) {
+    if (sceneMode) {
       cards.forEach((card, i) => {
         const media = card.querySelector<HTMLElement>(".serviceMedia");
         const image = media?.querySelector<HTMLImageElement>("img");
@@ -114,6 +77,7 @@ export default function UtsMotion() {
         host.appendChild(canvas);
         try {
           const liquid = createLiquidMedia({ canvas, image, video: media.querySelector("video"), pad: sceneMode ? 0 : PAD, seed: i * .37 });
+          card.classList.add("hasLiquid");
           surfaces.push({ card, media, host, canvas, liquid, side: i % 2 === 0 ? "right" : "left", rect: [0, 0, 1, 1], grow: 0 });
         } catch {
           canvas.remove();
@@ -133,7 +97,6 @@ export default function UtsMotion() {
         }
         s.liquid.resize();
       }
-      drawPath();
     };
     place();
     const resizeObserver = new ResizeObserver(place);
@@ -163,23 +126,6 @@ export default function UtsMotion() {
         target.removeEventListener("pointerleave", leave);
       });
     }
-
-    /* ---------- Scene geometry (desktop) ---------- */
-    // Lusion "project page" layout: text column on one side, the image on the other
-    // bleeding off the screen edge. The image slides in from its edge, the text rises in.
-    // Horizontal track: vertical scroll drives the panels sideways (see CSS .utsScenes).
-    const track = row;
-    const updateTrack = () => {
-      if (!track) return;
-      // offsetTop changes while the track is stuck, so measure from the stage's bottom edge:
-      // the pin lasts exactly the spacer's height (::after, 230vh) and ends when stage.bottom == vh.
-      const r = stage.getBoundingClientRect();
-      const vh = window.innerHeight;
-      const travel = parseFloat(getComputedStyle(stage, "::after").height) || vh * 2.3;
-      const p = 1 - range(r.bottom - vh, 0, travel);
-      track.style.setProperty("--x", (p * (cards.length - 1)).toFixed(4));
-      track.style.setProperty("--xp", p.toFixed(4));
-    };
 
     const scene = (s: Surface, dt: number) => {
       const vw = s.host.clientWidth;
@@ -223,30 +169,12 @@ export default function UtsMotion() {
       velocity += (delta - velocity) * .25;
       const vh = window.innerHeight;
 
-      if (!sceneMode) {
-        if (path.current && samples.length) {
-          const readY = vh * .62 - stage.getBoundingClientRect().top;
-          let i = 0;
-          while (i < samples.length - 1 && samples[i + 1] <= readY) i++;
-          path.current.style.strokeDashoffset = String(1 - (samples[0] > readY ? 0 : i / (samples.length - 1)));
-        }
-        cards.forEach((card, i) => {
-          const r = card.getBoundingClientRect();
-          const offset = (r.top + r.height / 2 - vh / 2) / vh;
-          card.style.setProperty("--drift", `${(offset * (i % 2 ? -40 : 40)).toFixed(1)}px`);
-        });
-      }
-
-      if (sceneMode) updateTrack();
       for (const s of surfaces) {
         let extra = 0;
         if (sceneMode) {
           const r = s.card.getBoundingClientRect();
           if (r.bottom < -50 || r.top > vh + 50 || r.right < -50 || r.left > window.innerWidth + 50) continue; // off screen
           extra = scene(s, dt) * 4;
-        } else if (coarse) {
-          const m = s.media.getBoundingClientRect();
-          s.liquid.setReveal(1 - Math.min(1, Math.abs(m.top + m.height / 2 - vh / 2) / (vh * .35)));
         }
         s.liquid.frame(dt, velocity + extra);
       }
@@ -263,7 +191,7 @@ export default function UtsMotion() {
         cancelAnimationFrame(frame);
       }
     }, { rootMargin: "15% 0px" });
-    if (!reduced) near.observe(section);
+    if (surfaces.length) near.observe(section);
 
     return () => {
       reveal.disconnect();
@@ -271,23 +199,10 @@ export default function UtsMotion() {
       resizeObserver.disconnect();
       cancelAnimationFrame(frame);
       cleanups.forEach((fn) => fn());
-      surfaces.forEach((s) => { s.liquid.dispose(); s.canvas.remove(); });
+      surfaces.forEach((s) => { s.liquid.dispose(); s.canvas.remove(); s.card.classList.remove("hasLiquid"); });
       section.classList.remove("utsFx", "utsFlow", "utsScenes", "utsGL");
     };
   }, []);
 
-  return (
-    <div className="utsPathWrap" ref={anchor} aria-hidden="true">
-      <svg ref={svg} className="utsPath" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="utsPathGradient" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#BDA5FF" />
-            <stop offset=".5" stopColor="#7C3CFF" />
-            <stop offset="1" stopColor="#4B1F8C" />
-          </linearGradient>
-        </defs>
-        <path ref={path} pathLength={1} />
-      </svg>
-    </div>
-  );
+  return <div className="utsPathWrap" ref={anchor} aria-hidden="true" />;
 }
