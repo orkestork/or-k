@@ -4,7 +4,6 @@
    in-memory mock so the UI keeps rendering in preview mode. */
 
 import "server-only";
-import { timingSafeEqual } from "node:crypto";
 import type {
   Absence,
   ClientBilling,
@@ -31,7 +30,7 @@ import type {
   WorkUserRecord,
 } from "@/types/work/domain";
 import { DEADLINE_MET, WORKFLOW, isOverdue, nextState } from "@/lib/work/workflow";
-import { ABSENCE_LABEL, INTERNAL_REVIEW, canApprove, involves, isHr, managesOperation, mustApprove, peopleOn, permission, seesAll } from "@/lib/work/people";
+import { ABSENCE_LABEL, INTERNAL_REVIEW, canApprove, involves, isHr, mustApprove, peopleOn, permission, seesAll } from "@/lib/work/people";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/work/supabase/server";
 import { supabaseConfigured } from "@/lib/work/supabase/env";
@@ -1505,17 +1504,11 @@ export async function setClientActive(id: string, active: boolean) {
 
 export async function deleteClientRecord(id: string, confirmation: string) {
   const me = await requireMe();
-  if (!managesOperation(me)) throw new Error("No tienes permiso para eliminar clientes");
+  if (me.role !== "super_admin") throw new Error("Solo la cuenta maestra puede eliminar clientes");
+  if (!supabaseConfigured) throw new Error("Requiere Supabase");
 
-  const expected = process.env.WORK_CLIENT_DELETE_CODE;
-  if (!expected || !adminConfigured) throw new Error("La eliminación de clientes no está configurada");
-  const entered = Buffer.from(confirmation);
-  const key = Buffer.from(expected);
-  if (entered.length !== key.length || !timingSafeEqual(entered, key)) {
-    throw new Error("La clave de confirmación es incorrecta");
-  }
-
-  const { data, error } = await createAdminClient().rpc("work_delete_empty_client", { target_id: id });
+  const supabase = await sb();
+  const { data, error } = await supabase.rpc("work_confirm_client_delete", { target_id: id, confirmation });
   if (error?.code === "P0001") throw new Error(error.message);
   if (error) {
     console.error("Failed to delete work client", { code: error.code });

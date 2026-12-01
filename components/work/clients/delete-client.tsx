@@ -33,7 +33,7 @@ export function DeleteClientButton({ id, name }: { id: string; name: string }) {
         <AlertDialogHeader>
           <AlertDialogTitle>¿Eliminar a {name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            El borrado es permanente. Si el cliente tiene registros vinculados, puedes desactivarlo para conservar su historial.
+            Escribe «{name}» para confirmar el borrado permanente. Si el cliente tiene registros vinculados, puedes desactivarlo para conservar su historial.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <form
@@ -48,11 +48,10 @@ export function DeleteClientButton({ id, name }: { id: string; name: string }) {
           }}
         >
           <div className="grid gap-2">
-            <Label htmlFor="client-delete-confirmation">Clave de confirmación</Label>
+            <Label htmlFor="client-delete-confirmation">Nombre del cliente</Label>
             <Input
               id="client-delete-confirmation"
-              type="password"
-              inputMode="numeric"
+              type="text"
               autoComplete="off"
               value={confirmation}
               onChange={(event) => setConfirmation(event.target.value)}
@@ -63,7 +62,7 @@ export function DeleteClientButton({ id, name }: { id: string; name: string }) {
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Cancelar</AlertDialogCancel>
-            <Button type="submit" variant="destructive" disabled={pending || !confirmation.trim()}>
+            <Button type="submit" variant="destructive" disabled={pending || confirmation.trim() !== name.trim()}>
               {pending ? "Eliminando…" : "Eliminar cliente"}
             </Button>
           </AlertDialogFooter>

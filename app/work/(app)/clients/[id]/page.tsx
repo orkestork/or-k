@@ -20,7 +20,7 @@ import { adminConfigured } from "@/lib/work/supabase/admin";
 import { PortalAccess } from "@/components/work/clients/portal-access";
 import { ClientActiveToggle } from "@/components/work/clients/client-active-toggle";
 import { DeleteClientButton } from "@/components/work/clients/delete-client";
-import { managesOperation, seesAll } from "@/lib/work/people";
+import { seesAll } from "@/lib/work/people";
 import { BILLING_MODEL, PAYMENT_METHOD, contractTotal, termsLabel } from "@/lib/work/billing";
 import { money } from "@/components/work/hr/labels";
 import { relativeTime, shortDate } from "@/lib/work/format";
@@ -97,7 +97,7 @@ export default async function ClientDetailPage({
         description={`${client.industry} · cliente desde ${shortDate(client.since)}`}
         actions={
           <>
-            {managesOperation(me) ? <DeleteClientButton id={client.id} name={client.name} /> : null}
+            {me?.active && me.role === "super_admin" ? <DeleteClientButton id={client.id} name={client.name} /> : null}
             {seesAll(me) ? <>
               <ClientActiveToggle id={client.id} name={client.name} active={client.active} />
               <Button size="sm" variant="outline" asChild>
