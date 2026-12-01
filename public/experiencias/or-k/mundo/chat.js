@@ -3,39 +3,86 @@
 const $ = (s) => document.querySelector(s);
 
 import { think } from './brain.js?v=4';
-const CHIPS = ['¿Qué hacen exactamente?', '¿Cómo es el proceso?', '¿Cuánto cuesta?', 'Tengo un negocio, ¿cómo me ayudan?'];
+const STARTERS = {
+  centro: ['¿Qué hace O R-K?', '¿Qué stand me conviene?'],
+  aldea: ['¿Qué procesos puedo automatizar?', '¿Pueden conectar mis sistemas?'],
+  molino: ['¿Cómo consigo más conversiones?', '¿Qué debería medir en mis campañas?'],
+  bosque: ['¿Cómo activo mi comunidad?', '¿Qué contenido debería probar?'],
+  lago: ['¿Cómo unifico mi catálogo?', '¿Qué incluye un sistema visual?'],
+  torre: ['¿Cómo empiezo una tienda web?', '¿Qué necesita mi sitio actual?'],
+  ruinas: ['¿Qué indicadores debo medir?', '¿Cómo construyo mi primer tablero?'],
+  helada: ['¿Cómo planeo un video de marca?', '¿Qué formatos necesito para redes?'],
+  volcan: ['¿Cómo diferencio mi marca?', '¿Cuándo tiene sentido renovar mi identidad?'],
+};
 
-export function createChat({ onReply, onOpen, onClose, openChallenge, onListen }) {
+export function createChat({ onReply, onOpen, onClose, openChallenge, onListen, onSend, wantsVoice }) {
   const panel = $('#chat'), log = $('#chatLog'), form = $('#chatForm'), input = $('#chatInput'), chips = $('#chatChips');
+  const submit = form.querySelector('button[type="submit"]');
   const histories = {}, minds = {};
-  let current = null, busy = false;
+  let current = null, busy = false, activeRequest = null;
 
   const bubble = (role, text, cls = '') => {
     const p = document.createElement('p');
     p.className = `msg ${role} ${cls}`.trim(); p.textContent = text;
     log.appendChild(p); log.scrollTop = log.scrollHeight; return p;
   };
-  const render = () => { log.replaceChildren(); for (const m of histories[current.id]) bubble(m.role, m.content); };
+  const setBusy = (value) => {
+    busy = value;
+    form.classList.toggle('busy', value);
+    submit.disabled = value;
+  };
+  function renderStarters() {
+    chips.replaceChildren();
+    if (histories[current.id].some(({ role }) => role === 'user')) return;
+    for (const question of STARTERS[current.id] ?? []) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = question;
+      button.onclick = () => { void send(question); };
+      chips.append(button);
+    }
+  }
+  const render = () => {
+    log.replaceChildren();
+    for (const m of histories[current.id]) bubble(m.role, m.content);
+    renderStarters();
+  };
 
   async function send(text) {
     text = text.trim().slice(0, 400);
     if (!text || busy || !current) return;
     const { id } = current, history = histories[id];
-    history.push({ role: 'user', content: text }); bubble('user', text);
-    input.value = ''; busy = true; form.classList.add('busy');
+    const controller = new AbortController();
+    activeRequest = controller;
+    onSend?.();
+    const message = { role: 'user', content: text };
+    history.push(message); bubble('user', text);
+    controller.signal.addEventListener('abort', () => {
+      const index = history.indexOf(message);
+      if (index !== -1) history.splice(index, 1);
+    }, { once: true });
+    input.value = ''; setBusy(true); renderStarters();
     const typing = bubble('assistant', `${current.short} está escribiendo…`, 'typing');
-    let reply = null;
+    let reply = null, audio = null;
     try {
-      const res = await fetch('/api/agente', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent: id, messages: history.slice(-12) }) });
+      const res = await fetch('/api/agente', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent: id, messages: history.slice(-12), voice: wantsVoice?.() === true }), signal: controller.signal });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.reply) reply = data.reply;
+      if (res.ok && typeof data.reply === 'string' && data.reply) {
+        reply = data.reply;
+        if (typeof data.audio === 'string') audio = data.audio;
+      }
     } catch { /* offline: use the local answer */ }
+    if (activeRequest !== controller) return;
+    activeRequest = null;
     reply ??= think(id, text, (minds[id] ??= {}));
     typing.remove();
     history.push({ role: 'assistant', content: reply });
-    if (current?.id === id) bubble('assistant', reply);
-    busy = false; form.classList.remove('busy'); input.focus();
-    onReply?.(id, reply);
+    setBusy(false);
+    if (current?.id === id) {
+      bubble('assistant', reply);
+      input.focus();
+      onReply?.(id, reply, audio);
+    }
   }
 
   form.onsubmit = (e) => { e.preventDefault(); send(input.value); };
@@ -57,7 +104,11 @@ export function createChat({ onReply, onOpen, onClose, openChallenge, onListen }
     nodevice: '🎤 No encuentro un micrófono conectado. Revisa que esté activo o escríbeme.',
     network: '🎤 El reconocimiento de voz necesita conexión a internet. Revísala o escríbeme.',
   };
-  const setMic = (on) => { listening = on; mic.setAttribute('aria-pressed', String(on)); input.placeholder = on ? 'Te escucho… habla ahora' : 'Escribe o usa el 🎤…'; };
+  const setMic = (on) => {
+    listening = on;
+    mic.setAttribute('aria-pressed', String(on));
+    input.placeholder = on ? 'Te escucho… habla ahora' : 'Escribe o usa el 🎤…';
+  };
   // ask for the microphone explicitly first: this is what shows the browser's permission prompt
   async function ensureMic() {
     if (micReady || !navigator.mediaDevices?.getUserMedia) return true;
@@ -89,7 +140,8 @@ export function createChat({ onReply, onOpen, onClose, openChallenge, onListen }
     mic.onclick = async () => {
       if (busy) return;
       if (listening) { rec.stop(); return; }
-      if (!(await ensureMic())) return;
+      const conversation = current;
+      if (!(await ensureMic()) || current !== conversation || panel.hidden || busy || listening) return;
       showHelp(''); onListen?.(); input.value = ''; heard = '';
       try { rec.start(); setMic(true); } catch { setMic(false); }
     };
@@ -99,14 +151,17 @@ export function createChat({ onReply, onOpen, onClose, openChallenge, onListen }
     histories[id] ??= [{ role: 'assistant', content: greeting }];
     $('#chatName').textContent = name; $('#chatRole').textContent = role;
     $('#chatChallenge').hidden = !hasChallenge;
-    render(); panel.hidden = false;
+    showHelp(''); render(); panel.hidden = false;
     document.exitPointerLock?.();
     setTimeout(() => input.focus(), 30);
     onOpen?.(id);
   }
   function close() {
     if (panel.hidden) return;
-    panel.hidden = true; input.blur(); if (listening) rec?.abort();
+    panel.hidden = true; input.blur();
+    if (listening) { setMic(false); rec?.abort(); }
+    activeRequest?.abort(); activeRequest = null;
+    setBusy(false);
     const id = current?.id; current = null; onClose?.(id);
   }
   return { open, close, isOpen: () => !panel.hidden };

@@ -27,7 +27,7 @@ import { ENEMIES, spawnDungeon } from './combat.js';
 import { questSnapshot, questRestore, questStatus } from './quests.js';
 import { teleport, setClass, setLook, mount, releaseKeys } from './player.js';
 import { showAvatarMaker, isAvatarLook, addHeadset } from './avatar.js?v=18';
-import { createChat } from './chat.js?v=7';
+import { createChat } from './chat.js?v=9';
 import { showCharSelect } from './charselect.js';
 import { CLASSES } from './classes.js';
 
@@ -395,7 +395,7 @@ function serviceAgents() {
 }
 
 
-// ---------- spoken voices for the customer-service team (Web Speech API, no server needed) ----------
+// ---------- spoken voices for the customer-service team ----------
 const FEMALE = new Set(['Sofía', 'Valentina', 'Camila', 'Lucía', 'Ana']);
 const VOICE_PREF = ['es-CO', 'es-MX', 'es-US', 'es-419', 'es-AR', 'es-ES', 'es'];
 const FEMALE_HINT = /paulina|m[oó]nica|flo\b|sandy|shelley|sabina|helena|laura|elvira|dalia|salom[eé]|lupe|paloma|marisol|ximena|female|mujer|google español/i;
@@ -429,21 +429,58 @@ function speak(npc, text) {
   u.onstart = () => { npc.speaking = true; }; u.onend = u.onerror = () => { npc.speaking = false; };
   speechSynthesis.speak(u);
 }
-const hush = () => { if ('speechSynthesis' in window) speechSynthesis.cancel(); };
+let voicePlayback = null, voiceTurn = 0;
+function hush() {
+  voiceTurn++;
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  if (!voicePlayback) return;
+  const { source, npc } = voicePlayback;
+  voicePlayback = null;
+  npc.speaking = false;
+  source.stop();
+}
+
+async function speakReply(npc, text, audio) {
+  hush();
+  const turn = voiceTurn;
+  if (!soundOn) return;
+  if (!audio || ac?.state !== 'running') { speak(npc, text); return; }
+  try {
+    const bytes = Uint8Array.from(atob(audio), char => char.charCodeAt(0));
+    const buffer = await ac.decodeAudioData(bytes.buffer);
+    if (turn !== voiceTurn || !soundOn) return;
+    const source = ac.createBufferSource();
+    source.buffer = buffer;
+    source.connect(master);
+    source.onended = () => {
+      source.disconnect();
+      if (voicePlayback?.source !== source) return;
+      voicePlayback = null;
+      npc.speaking = false;
+    };
+    source.start();
+    voicePlayback = { source, npc };
+    npc.speaking = true;
+  } catch {
+    if (turn === voiceTurn) speak(npc, text);
+  }
+}
 // ---------- direct chat with the agents ----------
 let chatting = null;
-function say(npc, text, ms) {
+function say(npc, text, audio) {
   talking = npc;
   $('#bubble b').textContent = npc.name;
   $('#bubble span').textContent = text.length > 150 ? text.slice(0, text.lastIndexOf(' ', 147)) + '…' : text;
   $('#bubble').classList.add('show');
-  if (npc.chatId && soundOn && 'speechSynthesis' in window) speak(npc, text); else voice(npc.role);
-  clearTimeout(talkTo.tm); talkTo.tm = setTimeout(() => { $('#bubble').classList.remove('show'); talking = null; }, ms ?? Math.max(4300, 1500 + text.length * 62));
+  if (npc.chatId) void speakReply(npc, text, audio); else voice(npc.role);
+  clearTimeout(talkTo.tm); talkTo.tm = setTimeout(() => { $('#bubble').classList.remove('show'); talking = null; }, Math.max(4300, 1500 + text.length * 62));
 }
 const chat = createChat({
   openChallenge: (id) => serviceConsole.open(id),
-  onListen: () => hush(),   // stop the agent talking while you speak
-  onReply: (id, reply) => { if (chatting?.chatId === id) say(chatting, reply); },
+  onListen: hush,
+  onSend: hush,
+  wantsVoice: () => soundOn && ac?.state === 'running',
+  onReply: (id, reply, audio) => { if (chatting?.chatId === id) say(chatting, reply, audio); },
   onOpen: () => { $('#lockHint').style.opacity = 0; },
   onClose: () => { hush(); if (P.active) $('#lockHint').style.opacity = 1; if (chatting) { chatting.talkT = 0.9; chatting.faceTo = chatting.home; chatting = null; } },
 });
@@ -455,7 +492,7 @@ function openChat(npc, from) {
   chat.open({ id: npc.chatId, name: npc.name, role: npc.chatId === 'centro' ? 'Recepción · Pabellón O R-K' : districts[npc.chatId].name, greeting, hasChallenge: npc.chatId !== 'centro' });
   say(npc, npc.lines[0]);
 }
-addEventListener('keydown', (e) => { if (e.code === 'Escape' && chat.isOpen() && !e.target.closest?.('input')) chat.close(); });
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && chat.isOpen() && !e.isComposing) chat.close(); });
 // ---------- speech bubble ----------
 let talking = null;
 function talkTo(npc, from) {

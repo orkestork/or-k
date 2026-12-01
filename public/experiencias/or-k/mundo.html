@@ -163,6 +163,7 @@
   #chatLog .user { align-self: flex-end; background: #6b33e6; border-bottom-right-radius: 4px; }
   #chatLog .typing { opacity: .7; font-style: italic; }
   #chatChips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
+  #chatChips:empty { display: none; }
   #chatChips button { border: 1px solid #ffffff33; border-radius: 14px; background: transparent; color: #d9c5ff; padding: 5px 10px; font: 12px Inter, sans-serif; cursor: pointer; }
   #chatChips button:hover, #chatChips button:focus-visible { background: #ffffff14; color: #fff; }
   #chatForm { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #ffffff1f; }
@@ -307,7 +308,7 @@
   <div id="chatLog" role="log" aria-live="polite"></div>
   <div id="chatChips"></div>
   <form id="chatForm"><button type="button" id="chatMic" aria-label="Hablar con el micrófono" aria-pressed="false" title="Mantén la conversación con tu voz" hidden>🎤</button><input id="chatInput" maxlength="400" autocomplete="off" placeholder="Escribe o usa el 🎤…" aria-label="Escribe tu mensaje"><button type="submit">Enviar</button></form>
-  <footer>¿Prefieres hablar con una persona? <a href="/#contacto" target="_blank" rel="noopener">Escríbenos →</a></footer>
+  <footer>Respuestas y voces generadas por IA. ¿Prefieres hablar con una persona? <a href="/#contacto" target="_blank" rel="noopener">Escríbenos →</a></footer>
 </section>
 <aside id="serviceConsole" aria-label="Reto de servicio" hidden>
   <button id="closeService" type="button" aria-label="Cerrar reto">×</button>
@@ -332,6 +333,6 @@
   <button hidden id="bReset" title="Nueva partida">↺</button>
   <label hidden for="glow">Brillo</label><input hidden id="glow" type="range" min="0" max="2.5" step="0.05" value="0.75">
 </div>
-<script type="module" src="mundo/main.js?v=ork-pabellon-43"></script>
+<script type="module" src="mundo/main.js?v=ork-pabellon-45"></script>
 </body>
 </html>
