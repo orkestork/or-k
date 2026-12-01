@@ -19,7 +19,8 @@ import { supabaseConfigured } from "@/lib/work/supabase/env";
 import { adminConfigured } from "@/lib/work/supabase/admin";
 import { PortalAccess } from "@/components/work/clients/portal-access";
 import { ClientActiveToggle } from "@/components/work/clients/client-active-toggle";
-import { seesAll } from "@/lib/work/people";
+import { DeleteClientButton } from "@/components/work/clients/delete-client";
+import { managesOperation, seesAll } from "@/lib/work/people";
 import { BILLING_MODEL, PAYMENT_METHOD, contractTotal, termsLabel } from "@/lib/work/billing";
 import { money } from "@/components/work/hr/labels";
 import { relativeTime, shortDate } from "@/lib/work/format";
@@ -95,19 +96,22 @@ export default async function ClientDetailPage({
         }
         description={`${client.industry} · cliente desde ${shortDate(client.since)}`}
         actions={
-          seesAll(me) ? <>
-            <ClientActiveToggle id={client.id} name={client.name} active={client.active} />
-            <Button size="sm" variant="outline" asChild>
-              <Link href={`/work/clients/${client.id}/edit`}>
-                <Pencil className="size-4" /> Editar
-              </Link>
-            </Button>
-            <Button size="sm" asChild>
-              <Link href={`/work/projects/new?client=${client.id}`}>
-                <Plus className="size-4" /> Proyecto
-              </Link>
-            </Button>
-          </> : null
+          <>
+            {managesOperation(me) ? <DeleteClientButton id={client.id} name={client.name} /> : null}
+            {seesAll(me) ? <>
+              <ClientActiveToggle id={client.id} name={client.name} active={client.active} />
+              <Button size="sm" variant="outline" asChild>
+                <Link href={`/work/clients/${client.id}/edit`}>
+                  <Pencil className="size-4" /> Editar
+                </Link>
+              </Button>
+              <Button size="sm" asChild>
+                <Link href={`/work/projects/new?client=${client.id}`}>
+                  <Plus className="size-4" /> Proyecto
+                </Link>
+              </Button>
+            </> : null}
+          </>
         }
       />
 

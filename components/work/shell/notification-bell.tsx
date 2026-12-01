@@ -1,23 +1,49 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, CheckCheck } from "lucide-react";
 import type { Notification } from "@/types/work/domain";
 import { markAllReadAction, markReadAction } from "@/lib/work/actions";
 import { relativeTime } from "@/lib/work/format";
+import { createClient } from "@/lib/work/supabase/client";
+import { supabaseConfigured } from "@/lib/work/supabase/env";
 import { cn } from "@/lib/work/utils";
 import { NOTIFICATION_ICON } from "@/components/work/shared/notification-icons";
 import { Button } from "@/components/work/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/work/ui/popover";
 
 /** Topbar bell: unread count plus the latest notifications, linking to the Inbox. */
-export function NotificationBell({ notifications }: { notifications: Notification[] }) {
+export function NotificationBell({ notifications, userId }: { notifications: Notification[]; userId?: string }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const pathname = usePathname();
   const router = useRouter();
+  useEffect(() => {
+    if (!supabaseConfigured || !userId) return;
+
+    const supabase = createClient();
+    const refresh = () => router.refresh();
+    const channel = supabase
+      .channel(`work-notifications:${userId}`)
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "notifications",
+        filter: `for_user_id=eq.${userId}`,
+      }, refresh)
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") refresh();
+      });
+    window.addEventListener("focus", refresh);
+
+    return () => {
+      window.removeEventListener("focus", refresh);
+      void supabase.removeChannel(channel);
+    };
+  }, [router, userId]);
+
   const unread = notifications.filter((n) => !n.read).length;
   // Deadline alerts are live and can't be marked as read.
   const markable = notifications.some((n) => !n.read && n.kind !== "deadline");
@@ -50,7 +76,10 @@ export function NotificationBell({ notifications }: { notifications: Notificatio
         </div>
         {notifications.length ? (
           <ul className="max-h-96 divide-y divide-border overflow-y-auto">
-            {notifications.slice(0, 8).map((n) => {
+            {[
+              ...notifications.filter((n) => !n.read && n.kind !== "deadline"),
+              ...notifications.filter((n) => n.read || n.kind === "deadline"),
+            ].slice(0, 8).map((n) => {
               const Icon = NOTIFICATION_ICON[n.kind];
               const here = n.href === pathname;
               return (

@@ -73,7 +73,7 @@ export function WorkTopbar({
       <div className="ml-auto flex items-center gap-2">
         <CommandPalette canSeeAll={seesAll(user)} canSeeFinance={seesFinance(user)} canSeeHr={canAccessHr(user)} />
         <ThemeToggle />
-        <NotificationBell notifications={notifications} />
+        <NotificationBell notifications={notifications} userId={user?.id} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button

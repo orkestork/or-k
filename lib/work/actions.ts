@@ -45,6 +45,7 @@ import {
   createProjectFromTemplate,
   deleteAutomation,
   deleteClientDoc,
+  deleteClientRecord,
   deleteRecurrence,
   deleteTemplate,
   deleteTimeEntry,
@@ -381,6 +382,16 @@ export async function setClientActiveAction(id: string, active: boolean) {
   if (!managesOperation(me)) throw new Error("No tienes permiso para cambiar el estado del cliente");
   await setClientActive(id, active);
   revalidatePath("/work", "layout");
+}
+
+export async function deleteClientAction(id: string, confirmation: string): Promise<FormState> {
+  try {
+    await deleteClientRecord(id, confirmation);
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "No se pudo eliminar el cliente" };
+  }
+  revalidatePath("/work", "layout");
+  redirect("/work/clients");
 }
 
 export async function saveClientAction(_prev: FormState, fd: FormData): Promise<FormState> {

@@ -4,6 +4,7 @@
    in-memory mock so the UI keeps rendering in preview mode. */
 
 import "server-only";
+import { timingSafeEqual } from "node:crypto";
 import type {
   Absence,
   ClientBilling,
@@ -30,7 +31,7 @@ import type {
   WorkUserRecord,
 } from "@/types/work/domain";
 import { DEADLINE_MET, WORKFLOW, isOverdue, nextState } from "@/lib/work/workflow";
-import { ABSENCE_LABEL, INTERNAL_REVIEW, canApprove, involves, isHr, mustApprove, peopleOn, permission, seesAll } from "@/lib/work/people";
+import { ABSENCE_LABEL, INTERNAL_REVIEW, canApprove, involves, isHr, managesOperation, mustApprove, peopleOn, permission, seesAll } from "@/lib/work/people";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/work/supabase/server";
 import { supabaseConfigured } from "@/lib/work/supabase/env";
@@ -675,9 +676,10 @@ async function notify(
       href,
     }));
   // Inbox is best-effort: a failed notification never blocks the action.
-  await supabase
+  const { error } = await supabase
     .from("notifications")
     .insert([...targets.map((for_user_id) => ({ for_user_id, kind, body, href })), ...covering]);
+  if (error) console.error("Failed to save work notifications", { kind, href, code: error.code });
 }
 
 /**
@@ -1303,7 +1305,7 @@ export async function assignRequest(requestId: string, peopleIds: string[]) {
   await notify(
     supabase,
     me.id,
-    ids.filter((id) => !before.includes(id)),
+    ids.filter((id, index) => !before.includes(id) || (index === 0 && id !== row.assignee_id)),
     "assignment",
     `${me.name.split(" ")[0]} te asignó ${requestId}`,
     `/work/requests/${requestId}`,
@@ -1435,7 +1437,7 @@ export async function updateRequest(id: string, input: NewRequestInput & { state
   }
   const before = peopleOn({ assigneeId: row.assignee_id, collaboratorIds: row.collaborator_ids });
   const added = peopleOn({ assigneeId: input.assigneeId, collaboratorIds: input.collaboratorIds }).filter(
-    (u) => !before.includes(u),
+    (u) => !before.includes(u) || (u === input.assigneeId && u !== row.assignee_id),
   );
   await notify(supabase, me.id, added, "assignment", `${me.name.split(" ")[0]} te asignó ${id}`, `/work/requests/${id}`);
 }
@@ -1499,6 +1501,27 @@ export async function setClientActive(id: string, active: boolean) {
   await requireMe();
   const supabase = await sb();
   check(await supabase.from("clients").update({ active }).eq("id", id));
+}
+
+export async function deleteClientRecord(id: string, confirmation: string) {
+  const me = await requireMe();
+  if (!managesOperation(me)) throw new Error("No tienes permiso para eliminar clientes");
+
+  const expected = process.env.WORK_CLIENT_DELETE_CODE;
+  if (!expected || !adminConfigured) throw new Error("La eliminación de clientes no está configurada");
+  const entered = Buffer.from(confirmation);
+  const key = Buffer.from(expected);
+  if (entered.length !== key.length || !timingSafeEqual(entered, key)) {
+    throw new Error("La clave de confirmación es incorrecta");
+  }
+
+  const { data, error } = await createAdminClient().rpc("work_delete_empty_client", { target_id: id });
+  if (error?.code === "P0001") throw new Error(error.message);
+  if (error) {
+    console.error("Failed to delete work client", { code: error.code });
+    throw new Error("No se pudo eliminar el cliente");
+  }
+  if (!data) throw new Error("El cliente ya no existe");
 }
 
 export async function updateClientRecord(id: string, input: ClientInput) {
@@ -2157,7 +2180,7 @@ export async function decideAbsence(id: string, decision: "approved" | "rejected
     [a.userId],
     "approval",
     `${me.name.split(" ")[0]} ${decision === "approved" ? "aprobó" : "rechazó"} tu solicitud de ${ABSENCE_LABEL[a.kind].toLowerCase()} (${a.startOn} → ${a.endOn})`,
-    `/work/team/${a.userId}`,
+    "/work/my-hr",
   );
   if (decision === "approved" && a.substituteId) {
     const person = await getUser(a.userId);
@@ -2263,6 +2286,22 @@ export const EMPTY_HR = (userId: string): HrProfile => ({
   bankAccountNumber: "",
   workDescription: "",
 });
+
+type MyHrProfile = Pick<HrProfile,
+  | "documentType" | "documentNumber" | "birthDate" | "phone" | "personalEmail" | "address" | "city"
+  | "contractType" | "startDate" | "endDate" | "salary" | "salaryPeriod"
+  | "eps" | "pensionFund" | "severanceFund" | "compensationFund" | "arl"
+>;
+
+export async function getMyHrProfile(): Promise<MyHrProfile | null> {
+  if (!supabaseConfigured) return null;
+  const supabase = await sb();
+  const { data, error } = await supabase.rpc("work_my_hr_profile");
+  // The app can roll out before the database migration.
+  if (error?.code === "PGRST202") return null;
+  if (error) throw new Error(error.message);
+  return data as MyHrProfile | null;
+}
 
 /** One employee file. Null when not visible. */
 export async function getHrProfile(userId: string): Promise<HrProfile | null> {

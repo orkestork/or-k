@@ -13,6 +13,7 @@ import {
   LayoutTemplate,
   Settings,
   SquareStack,
+  UserRound,
   Users,
   Workflow,
 } from "lucide-react";
@@ -69,6 +70,7 @@ export const WORK_NAV: WorkNavGroup[] = [
     items: [
       { label: "Prospectos", href: "/work/crm", icon: ContactRound, managersOnly: true },
       { label: "Team", href: "/work/team", icon: SquareStack },
+      { label: "Mi ficha", href: "/work/my-hr", icon: UserRound },
       { label: "Recursos humanos", href: "/work/hr", icon: HeartHandshake, hrOnly: true },
     ],
   },
