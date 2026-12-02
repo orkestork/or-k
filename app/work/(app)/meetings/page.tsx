@@ -8,7 +8,7 @@ import { Card } from "@/components/work/ui/card";
 import { meetingDate, meetingSession, meetingStatus, meetingsPath } from "@/lib/work/meetings";
 import { createMeeting } from "./actions";
 
-export const metadata: Metadata = { title: "Reuniones IA · O R-K WORK" };
+export const metadata: Metadata = { title: "Sonar Meet · O R-K WORK" };
 
 const control = "min-h-9 w-full rounded-md border border-border bg-background px-3 py-2 text-sm";
 const statuses = [
@@ -21,7 +21,7 @@ export default async function MeetingsPage({ searchParams }: {
   searchParams: Promise<{ project?: string; status?: string; error?: string }>;
 }) {
   const [session, filters] = await Promise.all([meetingSession(), searchParams]);
-  const header = <PageHeader title="Reuniones IA" description="Programa y consulta reuniones por cuenta y proyecto." />;
+  const header = <PageHeader title="Sonar Meet" description="Programa y consulta reuniones por cuenta y proyecto." />;
   if (!session) return <>{header}<EmptyState icon={Video} title="Supabase sin configurar" description="Conecta Supabase para consultar y guardar reuniones." /></>;
 
   const { supabase, canManage } = session;
@@ -46,7 +46,7 @@ export default async function MeetingsPage({ searchParams }: {
   ]);
 
   if (meetings.error || projects.error || counts.some((result) => result.error)) {
-    return <>{header}<EmptyState icon={Video} title="No se pudieron consultar las reuniones" description="Comprueba la conexión y que la migración de Reuniones IA esté aplicada." /></>;
+    return <>{header}<EmptyState icon={Video} title="No se pudieron consultar las reuniones" description="Comprueba la conexión y que la migración de Sonar Meet esté aplicada." /></>;
   }
 
   const projectOptions = projects.data as unknown as { id: string; name: string; status: string; clients: { name: string; active: boolean } }[];

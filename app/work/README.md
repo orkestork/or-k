@@ -49,17 +49,16 @@ lib/work/               supabase/ · auth/ · navigation.tsx · utils.ts
 proxy.ts                session refresh + route guard, matched to /work only
 ```
 
-## Reuniones IA
+## Sonar Meet
 
-En el administrador, abre **Cuentas → Reuniones IA**. El panel consulta los
+En el administrador, abre **Cuentas → Sonar Meet**. El panel consulta los
 registros de Supabase, con filtros por proyecto y estado. El formulario usa la
 hora de Bogotá y solo permite crear reuniones para cuentas y proyectos activos.
 Cada proyecto aporta la relación con su cuenta de cliente.
 
 Para habilitar el módulo en desarrollo, aplica
 `20261202120000_orkwork_meetings.sql` en la base de desarrollo con el flujo de
-migración del repositorio. Usa las variables existentes de Supabase. Esta etapa
-no agrega variables ni requiere servicios externos.
+migración del repositorio. El panel y temporizador usan las variables existentes de Supabase.
 
 La lectura interna sigue los permisos de proyectos. La creación y los cambios
 de estado requieren permiso de edición en Operación. La extensión se guarda
@@ -72,3 +71,68 @@ Inicia una reunión, recarga, extiende el tiempo y finalízala. Comprueba que el
 listado y los contadores reflejen cada estado. Repite la consulta con un
 colaborador fuera del proyecto y con una cuenta de cliente. Prueba las acciones
 con un perfil de Operación de solo lectura para comprobar el rechazo de escritura.
+
+### Grabación y borradores
+
+Aplica `20261202130000_orkwork_meeting_audio.sql` en desarrollo. Configura
+`SUPABASE_SERVICE_ROLE_KEY` y `OPENAI_MEETINGS_API_KEY` (o `OPENAI_API_KEY`)
+en el servidor. Se pueden ajustar ambos modelos con
+`OPENAI_MEETINGS_TRANSCRIPTION_MODEL` y `OPENAI_MEETINGS_REPORT_MODEL`.
+
+El responsable confirma el consentimiento en una reunión activa. La base
+registra su usuario y fecha. El navegador mantiene abierto el micrófono y
+guarda segmentos independientes de unos 90 segundos en IndexedDB. Envía
+cada segmento directamente al bucket privado y reintenta la subida tras
+una interrupción. Una reunión continua de tres horas usa unos 120
+segmentos. El límite es de 160 segmentos de 6 MB como máximo cada uno.
+La rotación del codificador puede introducir breves cortes. Si se suspende
+el equipo o se cierra el navegador, vuelve a abrir la sala en el mismo
+navegador para sincronizar o continuar la captura. El segmento que estaba
+en curso puede perderse durante una interrupción abrupta.
+
+Al finalizar y terminar de sincronizar, el responsable selecciona
+**Generar transcripción, acta e informe**. La cola queda en PostgreSQL.
+El procesador conserva la transcripción de cada segmento y reintenta
+los fallos con espera incremental. La sala muestra el avance y permite
+reproducir cada segmento con un enlace temporal. Los documentos son
+borradores internos.
+
+#### Activar el procesador
+
+En el servidor configura `MEETINGS_WORKER_SECRET` con un secreto aleatorio
+dedicado. Programa una llamada HTTPS GET cada minuto a
+`/api/work/meetings/process` con el encabezado
+`Authorization: Bearer <MEETINGS_WORKER_SECRET>`. Usa el dominio y Supabase
+del mismo entorno. El procesador solo atiende trabajos pendientes y evita
+que dos invocaciones reclamen el mismo trabajo a la vez.
+
+Si usas Supabase Cron, habilita las extensiones `pg_cron` y `pg_net` y
+guarda en Vault las entradas `meetings_worker_url` (URL completa del
+endpoint) y `meetings_worker_secret`. Programa el trabajo después de
+publicar el endpoint en el entorno correspondiente.
+
+```sql
+select cron.schedule('ork-meetings-process', '* * * * *', $job$
+  select net.http_get(
+    url := endpoint.decrypted_secret,
+    headers := jsonb_build_object('Authorization', 'Bearer ' || secret.decrypted_secret),
+    timeout_milliseconds := 100000
+  )
+  from vault.decrypted_secrets endpoint, vault.decrypted_secrets secret
+  where endpoint.name = 'meetings_worker_url'
+    and secret.name = 'meetings_worker_secret'
+    and exists (
+      select 1 from public.work_meeting_recordings
+      where queued_at is not null and documents is null
+        and next_attempt_at <= now()
+        and (processing_until is null or processing_until < now())
+    );
+$job$);
+```
+
+Para validar en desarrollo, prueba una reunión de tres horas en HTTPS o
+localhost. Rechaza primero el permiso y luego graba y pausa. Corta la red
+por varios segmentos, restaúrala y comprueba que todos se sincronizan.
+Recarga y retoma la captura. Finaliza, encola y cierra la pestaña.
+Comprueba que el procesador genera ambos documentos sin la pestaña
+abierta y que un usuario sin acceso al proyecto no puede leer el audio.

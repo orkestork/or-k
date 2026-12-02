@@ -12,7 +12,7 @@ export async function meetingSession(write = false) {
   const user = await getCurrentUser();
   if (!user) redirect("/work/login");
   if (!user.active || user.role === "client" || (write && !managesOperation(user))) notFound();
-  return { supabase: await createClient(), canManage: managesOperation(user) };
+  return { supabase: await createClient(), canManage: managesOperation(user), userId: user.id };
 }
 
 export function meetingDate(date: string) {

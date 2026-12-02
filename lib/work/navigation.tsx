@@ -63,7 +63,7 @@ export const WORK_NAV: WorkNavGroup[] = [
     items: [
       { label: "Clients", href: "/work/clients", icon: Users },
       { label: "Assets", href: "/work/assets", icon: Images },
-      { label: "Reuniones IA", href: "/work/meetings", icon: Video },
+      { label: "Sonar Meet", href: "/work/meetings", icon: Video },
     ],
   },
   {
