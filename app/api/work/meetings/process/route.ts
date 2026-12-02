@@ -4,7 +4,7 @@ import { runMeetingJob } from "@/lib/work/meeting-job";
 export const maxDuration = 120;
 
 export async function GET(request: Request) {
-  const secret = process.env.MEETINGS_WORKER_SECRET;
+  const secret = process.env.MEETINGS_WORKER_SECRET?.trim();
   const authorization = Buffer.from(request.headers.get("authorization") ?? "");
   if (!secret) return new Response(null, { status: 503 });
   const expected = Buffer.from("Bearer " + secret);

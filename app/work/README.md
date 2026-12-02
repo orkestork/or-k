@@ -125,7 +125,7 @@ publicar el endpoint en el entorno correspondiente.
 select cron.schedule('ork-meetings-process', '* * * * *', $job$
   select net.http_get(
     url := endpoint.decrypted_secret,
-    headers := jsonb_build_object('Authorization', 'Bearer ' || secret.decrypted_secret),
+    headers := jsonb_build_object('Authorization', 'Bearer ' || btrim(secret.decrypted_secret, E' \r\n\t')),
     timeout_milliseconds := 100000
   )
   from vault.decrypted_secrets endpoint, vault.decrypted_secrets secret
