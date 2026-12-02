@@ -6,7 +6,8 @@ import { EmptyState } from "@/components/work/shared/empty-state";
 import { Button } from "@/components/work/ui/button";
 import { Card } from "@/components/work/ui/card";
 import { meetingDate, meetingSession, meetingStatus, meetingsPath } from "@/lib/work/meetings";
-import { createMeeting } from "./actions";
+import { meetingFollowupAgenda, readMeetingDocuments } from "@/lib/work/meeting-documents";
+import { MeetingSetup } from "./meeting-setup";
 
 export const metadata: Metadata = { title: "Sonar Meet · O R-K WORK" };
 
@@ -18,7 +19,7 @@ const statuses = [
 ] as const;
 
 export default async function MeetingsPage({ searchParams }: {
-  searchParams: Promise<{ project?: string; status?: string; error?: string }>;
+  searchParams: Promise<{ project?: string; status?: string; followup?: string }>;
 }) {
   const [session, filters] = await Promise.all([meetingSession(), searchParams]);
   const header = <PageHeader title="Sonar Meet" description="Programa y consulta reuniones por cuenta y proyecto." />;
@@ -26,6 +27,10 @@ export default async function MeetingsPage({ searchParams }: {
 
   const { supabase, canManage } = session;
   const projectId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(filters.project ?? "") ? filters.project : undefined;
+  const followupId = canManage && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(filters.followup ?? "") ? filters.followup : undefined;
+  const followupQuery = followupId ? supabase.from("work_meeting_recordings")
+    .select("documents,work_meetings!inner(title,project_id,ended_at)")
+    .eq("meeting_id", followupId).not("work_meetings.ended_at", "is", null).maybeSingle() : null;
   const meetingsTable = () => supabase.from("work_meetings");
   let list = meetingsTable().select("id,title,scheduled_at,started_at,ended_at,projects(name,clients(name))");
   if (projectId) list = list.eq("project_id", projectId);
@@ -33,9 +38,10 @@ export default async function MeetingsPage({ searchParams }: {
   if (filters.status === "active") list = list.not("started_at", "is", null).is("ended_at", null);
   if (filters.status === "finished") list = list.not("ended_at", "is", null);
 
-  const [projects, meetings, ...counts] = await Promise.all([
-    supabase.from("projects").select("id,name,status,clients!inner(name,active)").order("name"),
+  const [projects, meetings, source, ...counts] = await Promise.all([
+    supabase.from("projects").select("id,name,status,clients!inner(id,name,active)").order("name"),
     list.order("scheduled_at", { ascending: false }).limit(100),
+    followupQuery,
     ...statuses.map(([status]) => {
       let query = meetingsTable().select("id", { count: "exact", head: true });
       if (projectId) query = query.eq("project_id", projectId);
@@ -49,8 +55,17 @@ export default async function MeetingsPage({ searchParams }: {
     return <>{header}<EmptyState icon={Video} title="No se pudieron consultar las reuniones" description="Comprueba la conexión y que la migración de Sonar Meet esté aplicada." /></>;
   }
 
-  const projectOptions = projects.data as unknown as { id: string; name: string; status: string; clients: { name: string; active: boolean } }[];
+  const projectOptions = projects.data as unknown as { id: string; name: string; status: string; clients: { id: string; name: string; active: boolean } }[];
   const activeProjects = projectOptions.filter((project) => project.status === "active" && project.clients.active);
+  const sourceMeeting = source?.data?.work_meetings as unknown as { title: string; project_id: string } | undefined;
+  const sourceDocuments = readMeetingDocuments(source?.data?.documents);
+  const sourceProject = activeProjects.find((project) => project.id === sourceMeeting?.project_id);
+  const followup = sourceProject && sourceDocuments && followupId && sourceMeeting ? {
+    id: followupId,
+    project: sourceProject,
+    title: sourceMeeting.title,
+    agenda: meetingFollowupAgenda(sourceDocuments),
+  } : null;
   const rows = meetings.data as unknown as {
     id: string; title: string; scheduled_at: string; started_at: string | null; ended_at: string | null;
     projects: { name: string; clients: { name: string } | null } | null;
@@ -67,31 +82,8 @@ export default async function MeetingsPage({ searchParams }: {
           </Card>
         ))}
       </div>
-      {canManage && (
-        <details className="my-5 rounded-lg border border-border p-4" open={Boolean(filters.error)}>
-          <summary className="cursor-pointer font-medium">Nueva reunión</summary>
-          {filters.error && <p role="alert" className="mt-3 text-sm text-destructive">{filters.error === "invalid" ? "Revisa los campos y selecciona una fecha futura si vas a programar." : "No se pudo guardar la reunión."}</p>}
-          {activeProjects.length ? (
-            <form action={createMeeting} className="mt-4 grid gap-3 sm:grid-cols-2">
-              <label className="text-sm">Título<input name="title" required maxLength={200} className={control} /></label>
-              <label className="text-sm">Cuenta y proyecto<select name="project" className={control} required>
-                {activeProjects.map((project) => <option key={project.id} value={project.id}>{project.clients.name} · {project.name}</option>)}
-              </select></label>
-              <label className="text-sm">Modalidad<select name="modality" className={control}><option value="online">Virtual</option><option value="in_person">Presencial</option></select></label>
-              <label className="text-sm">Ubicación o enlace<input name="location" maxLength={1000} className={control} /></label>
-              <label className="text-sm">Fecha y hora de Bogotá<input name="scheduled" type="datetime-local" className={control} /></label>
-              <label className="text-sm">Duración en minutos<input name="minutes" type="number" list="meeting-durations" defaultValue={30} min={1} max={1440} required className={control} /></label>
-              <datalist id="meeting-durations">{[15, 30, 45, 60, 120, 180].map((minutes) => <option key={minutes} value={minutes} />)}</datalist>
-              <label className="text-sm">Objetivo<textarea name="objective" maxLength={4000} className={control} /></label>
-              <label className="text-sm">Agenda<textarea name="agenda" maxLength={8000} className={control} /></label>
-              <div className="flex flex-wrap gap-2 sm:col-span-2">
-                <Button type="submit">Programar reunión</Button>
-                <Button type="submit" name="when" value="now" variant="outline">Crear reunión para ahora</Button>
-              </div>
-            </form>
-          ) : <p className="mt-3 text-sm text-muted-foreground">Para crear una reunión necesitas una cuenta con un proyecto activo.</p>}
-        </details>
-      )}
+      {canManage && <MeetingSetup key={followupId ?? "new"} projects={activeProjects}
+        followup={followup} invalidFollowup={Boolean(followupId && !followup)} />}
       <form className="my-5 flex flex-wrap items-end gap-3">
         <label className="text-sm">Cuenta y proyecto<select name="project" defaultValue={projectId ?? ""} className={control}>
           <option value="">Todos</option>

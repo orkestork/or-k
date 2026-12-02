@@ -54,7 +54,11 @@ proxy.ts                session refresh + route guard, matched to /work only
 En el administrador, abre **Cuentas → Sonar Meet**. El panel consulta los
 registros de Supabase, con filtros por proyecto y estado. El formulario usa la
 hora de Bogotá y solo permite crear reuniones para cuentas y proyectos activos.
-Cada proyecto aporta la relación con su cuenta de cliente.
+Cada proyecto aporta la relación con su cuenta de cliente. Aplica también
+`20261202140000_orkwork_sonar_participants.sql` para guardar tipo, descripción
+y participantes previstos. Cada equipo admite hasta 12 personas. El primer
+nombre registrado queda como referente. Los nombres sirven de contexto al
+informe cuando la transcripción menciona a la persona como responsable.
 
 Para habilitar el módulo en desarrollo, aplica
 `20261202120000_orkwork_meetings.sql` en la base de desarrollo con el flujo de
@@ -96,6 +100,12 @@ El procesador conserva la transcripción de cada segmento y reintenta
 los fallos con espera incremental. La sala muestra el avance y permite
 reproducir cada segmento con un enlace temporal. Los documentos son
 borradores internos.
+
+El informe separa los compromisos de O R-K, el cliente y los compartidos,
+y presenta las atribuciones dudosas como pendientes de confirmación.
+**Preparar próxima reunión** carga una agenda editable en el mismo proyecto,
+con las tareas abiertas y temas que quedaron por revisar. Los informes
+anteriores con transcripción pueden actualizarse desde la sala.
 
 #### Activar el procesador
 

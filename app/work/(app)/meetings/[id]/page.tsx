@@ -7,17 +7,11 @@ import { changeMeeting } from "../actions";
 import { MeetingClock } from "./meeting-clock";
 import { MeetingRecorder } from "./meeting-recorder";
 import { MeetingPlayback } from "./meeting-playback";
-import { type MeetingDocuments } from "@/lib/work/meeting-audio";
+import { readMeetingDocuments } from "@/lib/work/meeting-documents";
+import { meetingKinds, participantSides, readMeetingParticipants } from "@/lib/work/meeting-participants";
+import { MeetingReport } from "./meeting-report";
 
 export const maxDuration = 120;
-
-function DocumentList({ title, entries }: { title: string; entries: string[] }) {
-  if (!entries.length) return null;
-  return <section>
-    <h3 className="font-medium">{title}</h3>
-    <ul className="list-disc space-y-1 pl-5 text-sm">{entries.map((entry, index) => <li key={index}>{entry}</li>)}</ul>
-  </section>;
-}
 
 export default async function MeetingPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
@@ -26,7 +20,7 @@ export default async function MeetingPage({ params, searchParams }: {
   const [session, { id }, { error }] = await Promise.all([meetingSession(), params, searchParams]);
   if (!session || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) notFound();
   const { data: meeting } = await session.supabase.from("work_meetings")
-    .select("title,objective,agenda,modality,location,scheduled_at,planned_minutes,added_minutes,started_at,ended_at")
+    .select("title,description,meeting_kind,participants,objective,agenda,modality,location,scheduled_at,planned_minutes,added_minutes,started_at,ended_at,projects(name,clients(name))")
     .eq("id", id).maybeSingle();
   if (!meeting) notFound();
 
@@ -34,7 +28,10 @@ export default async function MeetingPage({ params, searchParams }: {
   const { data: recording, error: recordingError } = meeting.started_at
     ? await session.supabase.from("work_meeting_recordings").select("documents,transcript,consent_by,queued_at,processing_error,segment_count,transcribed_segments").eq("meeting_id", id).maybeSingle()
     : { data: null, error: null };
-  const documents = recording?.documents as MeetingDocuments | null | undefined;
+  const documents = readMeetingDocuments(recording?.documents);
+  const project = meeting.projects as unknown as { name: string; clients: { name: string } | null } | null;
+  const participants = readMeetingParticipants(meeting.participants);
+  const kind = meeting.meeting_kind as keyof typeof meetingKinds | null;
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <Link href={meetingsPath} className="text-sm text-primary hover:underline">Volver a Sonar Meet</Link>
@@ -51,6 +48,25 @@ export default async function MeetingPage({ params, searchParams }: {
       )}
       {session.canManage && recordingError && <p role="alert" className="text-sm text-destructive">El servicio de grabación no está disponible.</p>}
       <p className="break-words text-sm">{meeting.modality === "online" ? "Virtual" : "Presencial"}{meeting.location && ` · ${meeting.location}`}</p>
+      {kind && meetingKinds[kind] && <p className="text-sm font-medium">{meetingKinds[kind]}</p>}
+      {meeting.description && <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{meeting.description}</p>}
+      <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+        <h2 className="font-semibold">Participantes previstos</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {participantSides.map((side) => {
+            const people = participants.filter((person) => person.side === side);
+            return <div key={side} className="min-w-0 rounded-md border border-border px-3 py-2">
+              <h3 className="break-words text-sm font-medium">{side === "ork" ? "Equipo O R-K" : project?.clients?.name ?? "Equipo del cliente"}</h3>
+              {people.length ? <ul className="mt-1 divide-y divide-border">
+                {people.map((person) => <li key={person.name} className="break-words py-2 text-sm">
+                  <p className="font-medium">{person.name}</p>
+                  {(person.role || person.lead) && <p className="text-xs text-muted-foreground">{[person.role, person.lead && "Referente principal"].filter(Boolean).join(" · ")}</p>}
+                </li>)}
+              </ul> : <p className="mt-2 text-xs text-muted-foreground">Sin participantes registrados.</p>}
+            </div>;
+          })}
+        </div>
+      </section>
       {meeting.objective && <section><h2 className="font-medium">Objetivo</h2><p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{meeting.objective}</p></section>}
       {meeting.agenda && <section><h2 className="font-medium">Agenda</h2><p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{meeting.agenda}</p></section>}
       {session.canManage && !meeting.started_at && (
@@ -76,21 +92,9 @@ export default async function MeetingPage({ params, searchParams }: {
         <summary className="cursor-pointer font-medium">Transcripción</summary>
         <p className="mt-3 whitespace-pre-wrap break-words text-sm">{recording.transcript}</p>
       </details>}
-      {documents && <>
-        <section className="space-y-3 rounded-lg border border-border p-4">
-          <h2 className="text-lg font-semibold">Borrador del acta</h2>
-          <p className="whitespace-pre-wrap text-sm">{documents.resumen}</p>
-          <DocumentList title="Temas tratados" entries={documents.temas} />
-          <DocumentList title="Decisiones" entries={documents.decisiones} />
-          <DocumentList title="Compromisos" entries={documents.compromisos.map(({ acuerdo, responsable, fecha }) => `${acuerdo} · ${responsable} · ${fecha}`)} />
-          <DocumentList title="Temas pendientes" entries={documents.pendientes} />
-        </section>
-        <section className="space-y-3 rounded-lg border border-border p-4">
-          <h2 className="text-lg font-semibold">Borrador del informe ejecutivo</h2>
-          <p className="whitespace-pre-wrap text-sm">{documents.informe}</p>
-          <DocumentList title="Próximos pasos" entries={documents.proximosPasos} />
-        </section>
-      </>}
+      {documents && <MeetingReport id={id} title={meeting.title} date={meeting.started_at ?? meeting.scheduled_at}
+        client={project?.clients?.name ?? ""} project={project?.name ?? ""} documents={documents}
+        canManage={session.canManage} hasTranscript={Boolean(recording?.transcript)} />}
     </div>
   );
 }

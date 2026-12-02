@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient, adminConfigured } from "./supabase/admin";
 import { meetingAiKey, transcribeMeeting, generateMeetingDocuments } from "./meeting-ai";
+import { meetingReportContext } from "./meetings";
 import { meetingAudioBucket, meetingAudioPath, maxMeetingAudioBytes } from "./meeting-audio";
 
 export async function runMeetingJob(id?: string) {
@@ -58,7 +59,7 @@ export async function runMeetingJob(id?: string) {
       if (!transcript) throw new Error("No se detectó conversación en la grabación");
       await update({ transcript });
       if (Date.now() < deadline) {
-        const documents = await generateMeetingDocuments(transcript, key);
+        const documents = await generateMeetingDocuments(transcript, key, await meetingReportContext(admin, meetingId));
         await update({ documents, processed_at: new Date().toISOString(), next_attempt_at: null });
         finished = true;
       }

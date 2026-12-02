@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/work/auth/session";
 import { managesOperation } from "@/lib/work/people";
 import { createClient } from "@/lib/work/supabase/server";
+import { readMeetingParticipants } from "./meeting-participants";
 import { supabaseConfigured } from "@/lib/work/supabase/env";
 
 export const meetingsPath = "/work/meetings";
@@ -27,4 +28,12 @@ export function meetingStatus(meeting: { started_at: string | null; ended_at: st
   if (meeting.ended_at) return "Finalizada";
   if (meeting.started_at) return "En curso";
   return "Programada";
+}
+
+export async function meetingReportContext(supabase: Awaited<ReturnType<typeof createClient>>, id: string) {
+  const { data, error } = await supabase.from("work_meetings")
+    .select("title,participants,projects(name,clients(name))").eq("id", id).single();
+  if (error) throw error;
+  const meeting = data as unknown as { title: string; participants: unknown; projects: { name: string; clients: { name: string } | null } | null };
+  return { title: meeting.title, project: meeting.projects?.name ?? "", client: meeting.projects?.clients?.name ?? "", participants: readMeetingParticipants(meeting.participants) };
 }

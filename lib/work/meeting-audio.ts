@@ -14,13 +14,3 @@ export function meetingAudioFormat(type: string) {
   if (mime === "audio/webm" || mime === "video/webm") return { mime, extension: "webm" };
   return null;
 }
-
-export type MeetingDocuments = {
-  resumen: string;
-  temas: string[];
-  decisiones: string[];
-  compromisos: { acuerdo: string; responsable: string; fecha: string }[];
-  pendientes: string[];
-  informe: string;
-  proximosPasos: string[];
-};
