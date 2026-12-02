@@ -48,3 +48,27 @@ components/work/         ui/ (shadcn) · shell/ · auth/
 lib/work/               supabase/ · auth/ · navigation.tsx · utils.ts
 proxy.ts                session refresh + route guard, matched to /work only
 ```
+
+## Reuniones IA
+
+En el administrador, abre **Cuentas → Reuniones IA**. El panel consulta los
+registros de Supabase, con filtros por proyecto y estado. El formulario usa la
+hora de Bogotá y solo permite crear reuniones para cuentas y proyectos activos.
+Cada proyecto aporta la relación con su cuenta de cliente.
+
+Para habilitar el módulo en desarrollo, aplica
+`20261202120000_orkwork_meetings.sql` en la base de desarrollo con el flujo de
+migración del repositorio. Usa las variables existentes de Supabase. Esta etapa
+no agrega variables ni requiere servicios externos.
+
+La lectura interna sigue los permisos de proyectos. La creación y los cambios
+de estado requieren permiso de edición en Operación. La extensión se guarda
+junto con el usuario, el tiempo añadido y el total acumulado. La sala reconstruye
+el temporizador a partir de las marcas de inicio y fin y las extensiones de la
+base de datos.
+
+Para verificar en desarrollo, crea una reunión programada y otra para ahora.
+Inicia una reunión, recarga, extiende el tiempo y finalízala. Comprueba que el
+listado y los contadores reflejen cada estado. Repite la consulta con un
+colaborador fuera del proyecto y con una cuenta de cliente. Prueba las acciones
+con un perfil de Operación de solo lectura para comprobar el rechazo de escritura.
