@@ -1,6 +1,7 @@
+import Image from "next/image";
 import Link from "next/link";
+import { ArrowLeft, Building2, ChevronDown, FileText, UsersRound } from "lucide-react";
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/work/shared/page-header";
 import { Button } from "@/components/work/ui/button";
 import { meetingDate, meetingSession, meetingStatus, meetingsPath } from "@/lib/work/meetings";
 import { changeMeeting } from "../actions";
@@ -10,6 +11,7 @@ import { MeetingPlayback } from "./meeting-playback";
 import { readMeetingDocuments } from "@/lib/work/meeting-documents";
 import { meetingKinds, participantSides, readMeetingParticipants } from "@/lib/work/meeting-participants";
 import { MeetingReport } from "./meeting-report";
+import styles from "./meeting-room.module.css";
 
 export const maxDuration = 120;
 
@@ -32,69 +34,125 @@ export default async function MeetingPage({ params, searchParams }: {
   const project = meeting.projects as unknown as { name: string; clients: { name: string } | null } | null;
   const participants = readMeetingParticipants(meeting.participants);
   const kind = meeting.meeting_kind as keyof typeof meetingKinds | null;
+  const status = meetingStatus(meeting);
+  const context = [project?.clients?.name, project?.name].filter(Boolean).join(" · ");
+  const segments = recording?.segment_count ?? 0;
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <Link href={meetingsPath} className="text-sm text-primary hover:underline">Volver a Sonar Meet</Link>
-      <PageHeader title={meeting.title} description={`${meetingStatus(meeting)} · ${meetingDate(meeting.scheduled_at)} · ${meeting.planned_minutes} min`} />
+    <div className={styles.room + " mx-auto w-full max-w-[100rem] space-y-5"}>
+      <header className="grid min-w-0 gap-5 rounded-xl bg-[#0B0710] p-5 text-[#F3EFF8] sm:p-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:p-8">
+        <div className="min-w-0 space-y-4">
+          <Link href={meetingsPath} className="inline-flex items-center gap-2 rounded text-sm font-medium text-[#BDA5FF] hover:underline focus-visible:outline-2 focus-visible:outline-[#BDA5FF]">
+            <ArrowLeft className="size-4" aria-hidden /> Volver a Sonar Meet
+          </Link>
+          <div>
+            <div className="mb-3 flex flex-wrap items-center gap-3">
+              <p className="border-t-2 border-[#E3262F] pt-1.5 text-xs font-semibold uppercase tracking-[.20em] text-[#BDA5FF]">Sonar Meet</p>
+              <span className="rounded-full border border-[#BDA5FF]/45 px-2.5 py-0.5 text-xs font-semibold text-[#F3EFF8]">{status}</span>
+            </div>
+            <h1 className="break-words font-display text-4xl uppercase leading-[.92] sm:text-5xl xl:text-6xl">{meeting.title}</h1>
+          </div>
+          {context && <p className="break-words text-sm font-medium">{context}</p>}
+          <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-[#BDA5FF]">
+            <div><dt className="sr-only">Fecha y hora</dt><dd><time dateTime={meeting.scheduled_at}>{meetingDate(meeting.scheduled_at)}</time></dd></div>
+            <div><dt className="sr-only">Duración programada</dt><dd>{meeting.planned_minutes} min previstos</dd></div>
+            <div><dt className="sr-only">Modalidad</dt><dd>{meeting.modality === "online" ? "Virtual" : "Presencial"}</dd></div>
+            {kind && meetingKinds[kind] && <div><dt className="sr-only">Tipo de reunión</dt><dd>{meetingKinds[kind]}</dd></div>}
+          </dl>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-end justify-between gap-4 lg:flex-col lg:items-end">
+          <Image src="/assets/brand/ork-logo-papel.svg" width={83} height={25} alt="O R-K" className="order-2 h-6 w-auto lg:order-none" />
+          {meeting.started_at && <MeetingClock key={meeting.added_minutes} startedAt={meeting.started_at}
+            endedAt={meeting.ended_at} minutes={meeting.planned_minutes + meeting.added_minutes}
+            action={session.canManage ? action : undefined} />}
+        </div>
+      </header>
+
       {error && <p role="alert" className="text-sm text-destructive">No se pudo actualizar la reunión. Comprueba su estado e intenta de nuevo.</p>}
-      {meeting.started_at && (
-        <MeetingClock key={meeting.added_minutes} startedAt={meeting.started_at} endedAt={meeting.ended_at} minutes={meeting.planned_minutes + meeting.added_minutes} action={session.canManage ? action : undefined} />
-      )}
-      {session.canManage && meeting.started_at && !recordingError && (
-        <MeetingRecorder key={id} id={id} userId={session.userId} active={!meeting.ended_at}
-          transcribed={recording?.transcribed_segments ?? 0} segments={recording?.segment_count ?? 0}
-          complete={Boolean(documents)} queued={Boolean(recording?.queued_at)} queueError={recording?.processing_error ?? null}
-          canCapture={!recording || recording.consent_by === session.userId} />
-      )}
-      {session.canManage && recordingError && <p role="alert" className="text-sm text-destructive">El servicio de grabación no está disponible.</p>}
-      <p className="break-words text-sm">{meeting.modality === "online" ? "Virtual" : "Presencial"}{meeting.location && ` · ${meeting.location}`}</p>
-      {kind && meetingKinds[kind] && <p className="text-sm font-medium">{meetingKinds[kind]}</p>}
-      {meeting.description && <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{meeting.description}</p>}
-      <section className="space-y-3 rounded-lg border border-border bg-card p-4">
-        <h2 className="font-semibold">Participantes previstos</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {participantSides.map((side) => {
-            const people = participants.filter((person) => person.side === side);
-            return <div key={side} className="min-w-0 rounded-md border border-border px-3 py-2">
-              <h3 className="break-words text-sm font-medium">{side === "ork" ? "Equipo O R-K" : project?.clients?.name ?? "Equipo del cliente"}</h3>
-              {people.length ? <ul className="mt-1 divide-y divide-border">
-                {people.map((person) => <li key={person.name} className="break-words py-2 text-sm">
-                  <p className="font-medium">{person.name}</p>
-                  {(person.role || person.lead) && <p className="text-xs text-muted-foreground">{[person.role, person.lead && "Referente principal"].filter(Boolean).join(" · ")}</p>}
-                </li>)}
-              </ul> : <p className="mt-2 text-xs text-muted-foreground">Sin participantes registrados.</p>}
-            </div>;
-          })}
-        </div>
-      </section>
-      {meeting.objective && <section><h2 className="font-medium">Objetivo</h2><p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{meeting.objective}</p></section>}
-      {meeting.agenda && <section><h2 className="font-medium">Agenda</h2><p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{meeting.agenda}</p></section>}
-      {session.canManage && !meeting.started_at && (
-        <form action={action}><Button type="submit" name="command" value="start">Iniciar reunión</Button></form>
-      )}
-      {session.canManage && meeting.started_at && !meeting.ended_at && (
-        <div className="space-y-3">
-          <form action={action} className="flex flex-wrap items-end gap-2">
-            <label className="text-sm">Minutos adicionales<input className="ml-2 w-24 rounded border border-border bg-background p-2" name="minutes" type="number" min={1} max={1440} defaultValue={15} required /></label>
-            <Button type="submit" name="command" value="extend" variant="outline">Extender tiempo</Button>
-          </form>
-          <details>
-            <summary className="cursor-pointer text-sm font-medium">Finalizar reunión</summary>
-            <form action={action} className="mt-2 flex flex-wrap items-center gap-2">
-              <p className="text-sm text-muted-foreground">Confirma que la reunión terminó.</p>
-              <Button type="submit" name="command" value="end" variant="destructive">Confirmar finalización</Button>
-            </form>
-          </details>
-        </div>
-      )}
-      {Boolean(recording?.segment_count) && <MeetingPlayback id={id} segments={recording?.segment_count ?? 0} />}
-      {recording?.transcript && <details className="rounded-lg border border-border p-4">
-        <summary className="cursor-pointer font-medium">Transcripción</summary>
-        <p className="mt-3 whitespace-pre-wrap break-words text-sm">{recording.transcript}</p>
-      </details>}
-      {documents && <MeetingReport id={id} title={meeting.title} date={meeting.started_at ?? meeting.scheduled_at}
-        client={project?.clients?.name ?? ""} project={project?.name ?? ""} documents={documents}
-        canManage={session.canManage} hasTranscript={Boolean(recording?.transcript)} />}
+      <div className={styles.columns}>
+        <section aria-label="Contenido de la reunión" className="min-w-0 space-y-5">
+          {session.canManage && !meeting.started_at && (
+            <form action={action}><Button type="submit" name="command" value="start">Iniciar reunión</Button></form>
+          )}
+          {session.canManage && meeting.started_at && !meeting.ended_at && (
+            <div className="flex flex-wrap items-start gap-x-5 gap-y-3 rounded-lg border border-border bg-card p-4">
+              <form action={action} className="flex flex-wrap items-end gap-2">
+                <label className="text-sm">Minutos adicionales<input className="ml-2 w-24 rounded border border-border bg-background p-2" name="minutes" type="number" min={1} max={1440} defaultValue={15} required /></label>
+                <Button type="submit" name="command" value="extend" variant="outline">Extender tiempo</Button>
+              </form>
+              <details>
+                <summary className="cursor-pointer text-sm font-medium">Finalizar reunión</summary>
+                <form action={action} className="mt-2 flex flex-wrap items-center gap-2">
+                  <p className="text-sm text-muted-foreground">Confirma que la reunión terminó.</p>
+                  <Button type="submit" name="command" value="end" variant="destructive">Confirmar finalización</Button>
+                </form>
+              </details>
+            </div>
+          )}
+          {session.canManage && meeting.started_at && !documents && !recordingError && (
+            <MeetingRecorder key={id} id={id} userId={session.userId} active={!meeting.ended_at}
+              transcribed={recording?.transcribed_segments ?? 0} segments={segments}
+              complete={false} queued={Boolean(recording?.queued_at)} queueError={recording?.processing_error ?? null}
+              canCapture={!recording || recording.consent_by === session.userId} />
+          )}
+          {session.canManage && recordingError && <p role="alert" className="text-sm text-destructive">El servicio de grabación no está disponible.</p>}
+          {documents && <MeetingReport id={id} title={meeting.title} date={meeting.started_at ?? meeting.scheduled_at}
+            client={project?.clients?.name ?? ""} project={project?.name ?? ""} documents={documents}
+            canManage={session.canManage} hasTranscript={Boolean(recording?.transcript)} />}
+          {(meeting.location || meeting.description || meeting.objective || meeting.agenda) && (
+            <section className="space-y-4 rounded-lg border border-border bg-card p-5">
+              <h2 className="text-lg font-semibold">Contexto y agenda</h2>
+              {[
+                [meeting.modality === "online" ? "Enlace o ubicación" : "Lugar", meeting.location],
+                ["Descripción", meeting.description],
+                ["Objetivo", meeting.objective],
+                ["Agenda", meeting.agenda],
+              ].map(([label, value]) => value && <div key={label} className="border-t border-border pt-3">
+                <h3 className="text-xs font-semibold uppercase tracking-[.12em] text-muted-foreground">{label}</h3>
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed">{value}</p>
+              </div>)}
+            </section>
+          )}
+          {recording?.transcript && (
+            <details className="group rounded-lg border border-border bg-card p-5">
+              <summary className="flex cursor-pointer list-none items-center gap-2 font-semibold marker:hidden">
+                <FileText aria-hidden className="size-4 text-primary" /> Transcripción
+                <ChevronDown className="ml-auto size-4 transition-transform group-open:rotate-180" aria-hidden />
+              </summary>
+              <p className="mt-4 max-w-prose whitespace-pre-wrap break-words border-t border-border pt-4 text-sm leading-relaxed">{recording.transcript}</p>
+            </details>
+          )}
+        </section>
+
+        <aside aria-label="Participantes y grabación" className="min-w-0 space-y-4">
+          <section className="overflow-hidden rounded-lg border border-border bg-card">
+            <h2 className="border-b border-border px-5 py-4 text-lg font-semibold">Participantes previstos</h2>
+            <div className="divide-y divide-border">
+              {participantSides.map((side) => {
+                const people = participants.filter((person) => person.side === side);
+                const Icon = side === "ork" ? UsersRound : Building2;
+                return <section key={side} className="min-w-0 px-5 py-4">
+                  <h3 className="flex items-center gap-2 break-words text-sm font-semibold">
+                    <Icon aria-hidden className="size-4 shrink-0 text-primary" />
+                    {side === "ork" ? "Equipo O R-K" : project?.clients?.name ?? "Equipo del cliente"}
+                  </h3>
+                  {people.length ? <ul className="mt-2 divide-y divide-border">
+                    {people.map((person) => <li key={person.name} className="flex min-w-0 items-start gap-3 py-2.5 text-sm">
+                      <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">
+                        {person.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toLocaleUpperCase("es")}
+                      </span>
+                      <div className="min-w-0 break-words">
+                        <p className="font-medium">{person.name}</p>
+                        {(person.role || person.lead) && <p className="text-xs text-muted-foreground">{[person.role, person.lead && "Referente principal"].filter(Boolean).join(" · ")}</p>}
+                      </div>
+                    </li>)}
+                  </ul> : <p className="mt-2 text-xs text-muted-foreground">Sin participantes registrados.</p>}
+                </section>;
+              })}
+            </div>
+          </section>
+          {segments > 0 && <MeetingPlayback id={id} segments={segments} />}
+        </aside>
+      </div>
     </div>
   );
 }

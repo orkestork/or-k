@@ -12,13 +12,22 @@ const input = "mt-1.5 min-h-10 w-full rounded-md border border-input bg-backgrou
 const label = "min-w-0 text-sm font-medium";
 const durations = [15, 30, 45, 60, 120, 180];
 
+const directors = [
+  { name: "Andrés Carrillo Ávila", role: "Executive Director" },
+  { name: "Juan Andrés Bernal Méndez", role: "Business Director" },
+  { name: "Maureen Blandón Zavala", role: "Financial Director" },
+  { name: "Luis Urdaneta", role: "Commercial Director" },
+  { name: "Brandon Bustos", role: "Technology & Creativity Director" },
+];
+
 type Project = { id: string; name: string; clients: { id: string; name: string } };
 type Followup = { id: string; project: Project; title: string; agenda: string };
 
 function ParticipantFields({ side, title }: { side: ParticipantSide; title: string }) {
   const id = useId();
-  const [rows, setRows] = useState([0]);
-  const [next, setNext] = useState(1);
+  const defaults = side === "ork" ? directors : [];
+  const [rows, setRows] = useState(() => defaults.length ? defaults.map((_, index) => index) : [0]);
+  const [next, setNext] = useState(() => Math.max(1, defaults.length));
   const Icon = side === "ork" ? UserRound : UsersRound;
   return <fieldset className="min-w-0 rounded-lg border border-border bg-card p-4">
     <legend className="sr-only">{title}</legend>
@@ -37,10 +46,10 @@ function ParticipantFields({ side, title }: { side: ParticipantSide; title: stri
           </div>
           <div className="grid gap-2 min-[500px]:grid-cols-2">
             <label htmlFor={`${id}-${row}-name`} className={label}>Nombre
-              <input id={`${id}-${row}-name`} name={side + "_name"} maxLength={120} className={input} placeholder="Nombre y apellido" />
+              <input id={`${id}-${row}-name`} name={side + "_name"} defaultValue={defaults[row]?.name} maxLength={120} className={input} placeholder="Nombre y apellido" />
             </label>
             <label htmlFor={`${id}-${row}-role`} className={label}>Cargo o función
-              <input id={`${id}-${row}-role`} name={side + "_role"} maxLength={100} className={input} placeholder="Opcional" />
+              <input id={`${id}-${row}-role`} name={side + "_role"} defaultValue={defaults[row]?.role} maxLength={100} className={input} placeholder="Opcional" />
             </label>
           </div>
         </div>

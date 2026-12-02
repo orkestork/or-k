@@ -37,10 +37,11 @@ export function MeetingClock({ startedAt, endedAt, minutes, action }: {
   const warning = [60, 300, 900, 1800].find((threshold) => threshold < minutes * 60 && remaining <= threshold);
   const expired = !endedAt && now !== null && remaining === 0;
   return (
-    <div className="rounded-lg border border-border p-5">
-      {!endedAt && <><p className="text-sm text-muted-foreground">Tiempo restante</p><p className="text-4xl font-semibold tabular-nums">{duration(remaining)}</p></>}
-      <p className="mt-2 text-sm text-muted-foreground">Tiempo transcurrido <span className="tabular-nums">{duration(elapsed)}</span></p>
-      {!endedAt && <p role="status" className="mt-2 text-sm">{remaining === 0 ? "Se cumplió el tiempo programado. Puedes extender o finalizar la reunión." : warning ? `Quedan ${warning / 60} minutos o menos.` : ""}</p>}
+    <div className="min-w-0 space-y-1 rounded-lg border border-[#BDA5FF]/30 bg-[#BDA5FF]/8 px-4 py-3 text-[#F3EFF8]">
+      <p className="text-xs font-medium uppercase tracking-[.14em] text-[#BDA5FF]">{endedAt ? "Duración real" : "Tiempo restante"}</p>
+      <p className="font-mono text-2xl font-semibold leading-none tabular-nums sm:text-3xl">{duration(endedAt ? elapsed : remaining)}</p>
+      {!endedAt && <p className="pt-1 text-xs text-[#BDA5FF]">Transcurrido <span className="tabular-nums">{duration(elapsed)}</span></p>}
+      {!endedAt && <p role="status" className="max-w-56 text-xs">{remaining === 0 ? "Se cumplió el tiempo programado. Puedes extender o finalizar la reunión." : warning ? `Quedan ${warning / 60} minutos o menos.` : ""}</p>}
       {action && (
         <Dialog open={expired && dismissedMinutes !== minutes} onOpenChange={(open) => {
           if (!open) {

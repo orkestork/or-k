@@ -1,0 +1,21 @@
+.room {
+  container-type: inline-size;
+}
+
+.columns {
+  display: grid;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@container (min-width: 58rem) {
+  .columns {
+    grid-template-columns: minmax(0, 2.15fr) minmax(17rem, 1fr);
+  }
+}
+
+@container (min-width: 79rem) {
+  .columns {
+    gap: 1.5rem;
+  }
+}
