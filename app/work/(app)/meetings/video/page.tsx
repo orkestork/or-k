@@ -21,8 +21,8 @@ export default async function QuickVideoPage() {
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Videollamada rápida" />
       <ImplementationNav current="video" />
-      <div className="grid max-w-5xl gap-4 lg:grid-cols-2">
-        <Card className="gap-4 p-5 sm:p-6">
+      <div className="grid max-w-5xl grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card className="min-w-0 gap-4 p-4 sm:p-6">
           <h2 className="font-semibold">Videollamada con cliente</h2>
           {!session?.canManage ? <p>Necesitas permisos de gestión de reuniones para iniciar una videollamada.</p>
             : !available ? <p>El servidor de videollamadas de O R-K aún no está configurado.</p>
@@ -33,7 +33,7 @@ export default async function QuickVideoPage() {
               }))} />
             : <p>Selecciona una cuenta con un proyecto activo para iniciar una videollamada.</p>}
         </Card>
-        {session?.canManage && available && <Card className="gap-4 p-5 sm:p-6">
+        {session?.canManage && available && <Card className="min-w-0 gap-4 p-4 sm:p-6">
           <h2 className="font-semibold">Reunión interna O R-K</h2>
           {staff?.error ? <p role="alert">No se pudo cargar el equipo. Recarga e inténtalo de nuevo.</p>
             : staff?.data.length ? <InternalMeetingForm staff={staff.data} />

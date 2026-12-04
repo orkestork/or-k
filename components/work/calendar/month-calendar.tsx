@@ -159,7 +159,7 @@ export function MonthCalendar({ events, clients }: { events: CalendarEvent[]; cl
         {monthEvents.length ? (
           <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
             {monthEvents.map((event) => (
-              <li key={event.id} className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-2 px-3 py-2.5 sm:grid-cols-[10rem_minmax(0,1fr)]">
+              <li key={event.id} className="grid grid-cols-1 items-center gap-2 px-3 py-2.5 sm:grid-cols-[10rem_minmax(0,1fr)]">
                 <span className="text-xs font-medium text-muted-foreground">
                   {shortDate(event.first)}{event.first !== event.last ? ` – ${shortDate(event.last)}` : ""}
                 </span>
@@ -192,7 +192,7 @@ function EventLabel({ event, client, className, prefix, suffix, showClient }: {
     <>
       {prefix ? <span aria-hidden="true">{prefix}</span> : null}
       <span className={cn("size-1.5 shrink-0 rounded-full", dot)} />
-      <span className="min-w-0 flex-1 truncate">
+      <span className={cn("min-w-0 flex-1", showClient ? "wrap-anywhere" : "truncate")}>
         {time && <span className="mr-1 font-medium tabular-nums">{time}</span>}{event.title}
         {showClient ? <span className="text-muted-foreground"> · {[client?.name, label].filter(Boolean).join(" · ")}</span> : null}
       </span>

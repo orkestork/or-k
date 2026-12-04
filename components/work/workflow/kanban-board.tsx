@@ -56,7 +56,7 @@ export function KanbanBoard({
   };
 
   return (
-    <div className="flex h-[calc(100dvh-14rem)] min-h-96 gap-3 overflow-x-auto pb-2">
+    <div className="flex h-[calc(100dvh-14rem)] min-h-96 snap-x snap-proximity gap-3 overflow-x-auto pb-2">
       {BOARD_COLUMNS.map((col) => {
         const items = optimistic
           .filter((r) => col.states.includes(r.state))
@@ -72,7 +72,7 @@ export function KanbanBoard({
             onDragLeave={() => setOverCol((c) => (c === col.id ? null : c))}
             onDrop={() => drop(col.id, targetState)}
             className={cn(
-              "flex min-h-0 w-72 shrink-0 flex-col rounded-lg border border-border bg-card/40 transition-colors",
+              "flex min-h-0 w-72 max-w-full shrink-0 snap-start flex-col rounded-lg border border-border bg-card/40 transition-colors",
               overCol === col.id && "border-primary/50 bg-primary/5",
             )}
           >

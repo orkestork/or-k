@@ -512,7 +512,7 @@ export function BudgetEditor({
           <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g}</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {FIN_CATEGORIES.filter((c) => c.group === g).map((c) => (
-              <div key={c.id} className="grid grid-cols-[1fr_10rem] items-center gap-2">
+              <div key={c.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,7rem)] sm:grid-cols-[minmax(0,1fr)_10rem] items-center gap-2">
                 <Label htmlFor={`bg-${c.id}`} className="font-normal">
                   {c.label}
                 </Label>

@@ -12,24 +12,24 @@ export function InternalMeetingForm({ staff }: { staff: { id: string; name: stri
   const [scheduled, setScheduled] = useState("");
 
   return (
-    <form action={action} className="grid gap-4">
-      <label className="grid gap-1.5 text-sm font-medium">
+    <form action={action} className="grid grid-cols-1 gap-4">
+      <label className="grid grid-cols-1 gap-1.5 text-sm font-medium">
         Título
         <Input name="title" value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={200} placeholder="Seguimiento de equipo" />
       </label>
-      <fieldset className="grid gap-2">
+      <fieldset className="grid min-w-0 grid-cols-1 gap-2">
         <legend className="mb-2 text-sm font-medium">Invitar al equipo</legend>
         <div className="grid max-h-52 gap-1 overflow-y-auto rounded-md border border-border p-2">
           {staff.map(({ id, name }) => (
             <label key={id} className="flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted">
               <input type="checkbox" name="invitees" value={id} checked={invitees.includes(id)}
                 onChange={(event) => setInvitees(event.target.checked ? [...invitees, id] : invitees.filter((invitee) => invitee !== id))} />
-              {name}
+              <span className="min-w-0 wrap-anywhere">{name}</span>
             </label>
           ))}
         </div>
       </fieldset>
-      <label className="grid gap-1.5 text-sm font-medium">
+      <label className="grid grid-cols-1 gap-1.5 text-sm font-medium">
         Fecha y hora de Bogotá (opcional)
         <Input type="datetime-local" name="scheduled" value={scheduled} onChange={(event) => setScheduled(event.target.value)} />
       </label>

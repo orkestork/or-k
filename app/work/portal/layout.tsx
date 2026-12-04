@@ -24,20 +24,20 @@ export default async function PortalLayout({ children }: { children: React.React
   return (
     <div className="min-h-svh bg-background">
       <header className="border-b border-border">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
-          <Link href="/work/portal" className="flex items-center gap-2.5">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-3 sm:gap-3 sm:px-4">
+          <Link href="/work/portal" className="flex shrink-0 items-center gap-2.5">
             <img src="/assets/brand/ork-app-icon.svg" alt="" aria-hidden="true" className="size-7 shrink-0 rounded-md" />
             <span className="text-sm font-semibold tracking-tight">O R-K</span>
           </Link>
           {client ? (
-            <span className="flex items-center gap-2 border-l border-border pl-3 text-sm text-muted-foreground">
+            <span className="flex min-w-0 items-center gap-2 border-l border-border pl-2 text-sm text-muted-foreground sm:pl-3">
               <ClientMark name={client.name} logoText={client.logoText} color={client.accentColor} size={22} />
-              {client.name}
+              <span className="truncate" title={client.name}>{client.name}</span>
             </span>
           ) : null}
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex min-w-0 shrink-0 items-center gap-2 sm:shrink sm:gap-3">
             <ThemeToggle />
-            <span className="hidden text-sm sm:inline">{me.name}</span>
+            <span className="hidden min-w-0 truncate text-sm sm:inline">{me.name}</span>
             <form action={signOut}>
               <button type="submit" className="text-sm text-muted-foreground hover:text-foreground">
                 Salir

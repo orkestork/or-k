@@ -109,7 +109,7 @@ export default async function ProjectDetailPage({
 
       <Card className="mb-4 gap-0 overflow-hidden py-0">
         <CardHeader className="border-b border-border py-3">
-          <CardTitle className="flex items-center justify-between text-sm">
+          <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-sm">
             Línea de tiempo
             <span className="text-xs font-normal text-muted-foreground">
               {canManage ? "Arrastra una barra para moverla · estira sus bordes para cambiar inicio o entrega" : "Cronograma del proyecto"}

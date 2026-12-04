@@ -22,7 +22,7 @@ export function PageHeader({
             <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
           ) : null}
         </div>
-        {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
+        {actions ? <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
       {children ? <div className="mt-4">{children}</div> : null}
     </div>

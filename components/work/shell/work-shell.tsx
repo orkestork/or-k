@@ -33,7 +33,7 @@ export function WorkShell({
   const pathname = usePathname();
 
   return (
-    <div className="grid min-h-dvh grid-cols-1 md:grid-cols-[15rem_1fr]">
+    <div className="grid min-h-dvh grid-cols-1 md:grid-cols-[15rem_minmax(0,1fr)]">
       <aside className="sticky top-0 hidden h-dvh border-r border-border md:block">
         <WorkSidebar canSeeAll={seesAll(user)} canSeeFinance={seesFinance(user)} canSeeHr={canAccessHr(user)} />
       </aside>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition, type CSSProperties } from "react";
 import Link from "next/link";
 import { Lock } from "lucide-react";
 import { toast } from "sonner";
@@ -16,7 +16,7 @@ const COL = 30; // px per day
 const DONE = ["approved", "scheduled", "published", "completed"];
 
 // Calendar days as integers on a UTC grid, so no timezone can shift a bar.
-const toDay = (ymd: string) => Date.parse(`${ymd}T00:00:00Z`) / DAY;
+const toDay = (ymd: string) => Date.parse(`${ymd.slice(0, 10)}T00:00:00Z`) / DAY;
 const fromDay = (n: number) => new Date(n * DAY).toISOString().slice(0, 10);
 const ymdOf = (iso: string) => new Date(iso).toLocaleDateString("en-CA");
 
@@ -109,10 +109,13 @@ export function Timeline({
 
   return (
     <div className="overflow-x-auto" onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
-      <div style={{ width: 240 + days.length * COL }} className="relative select-none">
+      <div
+        style={{ "--timeline-days-width": `${days.length * COL}px` } as CSSProperties}
+        className="relative w-[calc(8rem+var(--timeline-days-width))] select-none sm:w-[calc(15rem+var(--timeline-days-width))]"
+      >
         {/* header */}
         <div className="sticky top-0 z-10 flex border-b border-border bg-card">
-          <div className="sticky left-0 z-20 w-60 shrink-0 border-r border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground">
+          <div className="sticky left-0 z-20 w-32 shrink-0 border-r border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground sm:w-60">
             Tarea
           </div>
           {days.map((d) => {
@@ -151,7 +154,7 @@ export function Timeline({
           const people = peopleOn(r).map(userById).filter(Boolean) as WorkUserRecord[];
           return (
             <div key={r.id} className="relative flex h-11 border-b border-border/60">
-              <div className="sticky left-0 z-10 flex w-60 shrink-0 items-center gap-2 border-r border-border bg-card px-3">
+              <div className="sticky left-0 z-10 flex w-32 shrink-0 items-center gap-2 border-r border-border bg-card px-2 sm:w-60 sm:px-3">
                 {blockers.length ? (
                   <span title={`Bloqueada por ${blockers.map((b) => b!.id).join(", ")}`}>
                     <Lock className="size-3.5 shrink-0 text-tone-warn" />
@@ -160,7 +163,7 @@ export function Timeline({
                 <Link href={`/work/requests/${r.id}`} className="min-w-0 flex-1 truncate text-sm hover:text-primary">
                   {r.title}
                 </Link>
-                {people.length ? <PersonStack people={people} max={2} /> : null}
+                {people.length ? <div className="hidden sm:block"><PersonStack people={people} max={2} /></div> : null}
               </div>
               <div className="relative flex-1">
                 {days.map((d) => (

@@ -185,6 +185,21 @@
     color-scheme: light;
   }
 
+  /* Keep single-column grids inside their container even with wide form controls.
+     Grid column utilities still take precedence at their configured breakpoints. */
+  [data-orkwork] :where(.grid:not(.grid-flow-col)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [data-orkwork] :where(main) {
+    overflow-wrap: anywhere;
+  }
+
+  [data-orkwork] :where(fieldset, select) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
   /* Native scrollbars and form controls follow the workspace theme. */
   [data-orkwork].dark {
     color-scheme: dark;

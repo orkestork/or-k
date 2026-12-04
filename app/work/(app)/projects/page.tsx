@@ -65,7 +65,7 @@ export default async function ProjectsPage() {
             .map((id) => users.find((u) => u.id === id))
             .filter(Boolean) as typeof users;
           return (
-            <Link key={p.id} href={`/work/projects/${p.id}`}>
+            <Link key={p.id} href={`/work/projects/${p.id}`} className="min-w-0">
               <Card className="h-full gap-3 p-4 transition-colors hover:border-primary/40">
                 <div className="flex items-center gap-2">
                   <ClientMark
@@ -90,7 +90,7 @@ export default async function ProjectsPage() {
                 <p className="line-clamp-2 text-xs text-muted-foreground">
                   {p.brief}
                 </p>
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
                   <span>
                     {done}/{reqs.length} solicitudes listas
                   </span>

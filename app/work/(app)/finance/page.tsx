@@ -358,9 +358,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                     const max = Math.max(spent, bud, 1);
                     const over = bud > 0 && spent > bud;
                     return (
-                      <div key={c.id} className="grid grid-cols-[12rem_1fr_7rem] items-center gap-3 text-sm" title={`${c.label}: ${money(spent)}${bud ? ` de ${money(bud)} presupuestados` : ""}`}>
+                      <div key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto]" title={`${c.label}: ${money(spent)}${bud ? ` de ${money(bud)} presupuestados` : ""}`}>
                         <span className="truncate text-muted-foreground">{c.label}</span>
-                        <div className="relative h-2.5 rounded-full bg-muted">
+                        <div className="relative order-last col-span-2 h-2.5 rounded-full bg-muted sm:order-none sm:col-span-1">
                           <div className={cn("h-full rounded-full", over ? "bg-tone-warn" : "bg-primary/70")} style={{ width: `${(spent / max) * 100}%` }} />
                           {bud ? <span className="absolute -top-0.5 h-3.5 w-0.5 rounded bg-foreground/60" style={{ left: `${(bud / max) * 100}%` }} /> : null}
                         </div>
@@ -1005,25 +1005,25 @@ function CashBalance({
 
         <div className="flex flex-col gap-3 text-sm">
           <p className="text-xs font-medium capitalize">{monthLabel(ym)} en detalle</p>
-          <div className="grid grid-cols-[6rem_1fr_9rem] items-center gap-3">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[6rem_minmax(0,1fr)_auto]">
             <span className="text-muted-foreground">Entra</span>
-            <div className="flex h-3 overflow-hidden rounded-full bg-muted">
+            <div className="order-last col-span-2 flex h-3 overflow-hidden rounded-full bg-muted sm:order-none sm:col-span-1">
               <div className="h-full bg-tone-info" style={{ width: pct(month.billed) }} title={`Facturado ${money(month.billed)}`} />
               <div className="h-full bg-tone-info/40" style={{ width: pct(month.scheduled) }} title={`Programado ${money(month.scheduled)}`} />
               <div className="h-full bg-tone-positive/60" style={{ width: pct(month.apps) }} title={`Aplicaciones ${money(Math.round(month.apps))}`} />
             </div>
             <span className="text-right font-mono text-xs tabular-nums">{money(mIncome)}</span>
           </div>
-          <div className="grid grid-cols-[6rem_1fr_9rem] items-center gap-3">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[6rem_minmax(0,1fr)_auto]">
             <span className="text-muted-foreground">Se reparte en</span>
-            <div className="flex h-3 overflow-hidden rounded-full bg-muted">
+            <div className="order-last col-span-2 flex h-3 overflow-hidden rounded-full bg-muted sm:order-none sm:col-span-1">
               {parts.map((p) => (
                 <div key={p.label} className={cn("h-full", p.className)} style={{ width: pct(p.value) }} title={`${p.label} ${money(p.value)}`} />
               ))}
             </div>
             <span className="text-right font-mono text-xs tabular-nums">{money(Math.max(mIncome, mCost))}</span>
           </div>
-          <ul className="grid gap-x-6 gap-y-1.5 pl-[6.75rem] text-xs sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2 sm:pl-[6.75rem] lg:grid-cols-4">
             {parts.map((p) => (
               <li key={p.label} className="flex items-center gap-2">
                 <span className={cn("size-2 shrink-0 rounded-sm", p.className)} />
