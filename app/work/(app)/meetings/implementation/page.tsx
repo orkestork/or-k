@@ -1,0 +1,105 @@
+import type { Metadata } from "next";
+import { PageHeader } from "@/components/work/shared/page-header";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/work/ui/card";
+import { meetingDate, meetingSession } from "@/lib/work/meetings";
+import { ImplementationNav } from "../implementation-nav";
+import { AssignForm, DeliveryForm, ReviewForm } from "./forms";
+
+export const metadata: Metadata = { title: "Trabajo de implementación · O R-K WORK" };
+
+type Assignment = {
+  id: string;
+  title: string;
+  instructions: string;
+  client_name: string;
+  project_name: string | null;
+  service_name: string;
+  assignee_id: string | null;
+  assignee_name: string | null;
+  assigned_minutes: number;
+  delivered_minutes: number | null;
+  delivery: string | null;
+  submitted_at: string | null;
+  approved_at: string | null;
+};
+
+function duration(minutes: number) {
+  return minutes % 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes / 60} h`;
+}
+
+function Delivery({ note }: { note: string }) {
+  if (!/\s/.test(note) && URL.canParse(note)) {
+    const url = new URL(note);
+    if (url.protocol === "https:" || url.protocol === "http:") {
+      return <a className="break-all text-primary underline" href={url.href} target="_blank" rel="noreferrer">{note}</a>;
+    }
+  }
+  return <span className="whitespace-pre-wrap break-words">{note}</span>;
+}
+
+export default async function ImplementationPage() {
+  const session = await meetingSession();
+  const header = <PageHeader title="Horas de implementación" description="Asigna trabajo, revisa entregas y registra las horas aprobadas." />;
+  if (!session) return <>{header}<ImplementationNav current="work" /><p>Conecta Supabase para consultar las asignaciones.</p></>;
+
+  const { supabase, canDelete: canAssign, userId } = session;
+  const [inbox, services, projects, people] = await Promise.all([
+    supabase.rpc("work_implementation_inbox"),
+    canAssign ? supabase.from("work_implementation_services")
+      .select("id,name,client_id,clients!inner(name,active)").eq("clients.active", true).order("name") : null,
+    canAssign ? supabase.from("projects").select("id,name,client_id").eq("status", "active").order("name") : null,
+    canAssign ? supabase.from("profiles").select("id,name").eq("active", true).neq("role", "client").order("name") : null,
+  ]);
+  const serviceOptions = (services?.data ?? []).map((service) => ({
+    id: service.id, name: service.name, client_id: service.client_id,
+    client_name: (service.clients as unknown as { name: string }).name,
+  }));
+  const assignments = (inbox.data ?? []) as Assignment[];
+
+  return <div className="mx-auto max-w-7xl">
+    {header}
+    <ImplementationNav current="work" />
+    {canAssign && <Card className="mb-5">
+      <CardHeader><CardTitle>Asignar trabajo</CardTitle></CardHeader>
+      <CardContent>
+        {services?.error || projects?.error || people?.error || inbox.error ? <p role="alert" className="text-sm text-destructive">No se pudieron cargar los datos de asignación.</p>
+          : serviceOptions.length && people?.data?.length ? <AssignForm services={serviceOptions} projects={projects?.data ?? []} people={people.data} />
+            : <p className="text-sm text-muted-foreground">Para asignar trabajo necesitas un servicio con horas y una persona activa del equipo.</p>}
+      </CardContent>
+    </Card>}
+    <h2 className="mb-3 text-lg font-semibold">{canAssign ? "Asignaciones" : "Mis asignaciones"}</h2>
+    {inbox.error ? <p role="alert" className="text-sm text-destructive">No se pudieron consultar las asignaciones.</p>
+      : !assignments.length ? <p className="text-sm text-muted-foreground">Aún no hay trabajo asignado.</p>
+        : <ul className="space-y-3">
+          {assignments.map((item) => <li key={item.id}>
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle>{item.title}</CardTitle>
+                  <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">
+                    {item.approved_at ? "Aprobado" : item.submitted_at ? "Por aprobar" : "Asignado"}
+                  </span>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {[item.client_name, item.project_name, item.service_name].filter(Boolean).join(" · ")}
+                </p>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  {item.assignee_name ?? "Sin responsable"} · {duration(item.assigned_minutes)} asignadas
+                  {item.delivered_minutes !== null && <> · {duration(item.delivered_minutes)} {item.approved_at ? "descontadas" : "reportadas"}</>}
+                </p>
+                {item.instructions && <p className="whitespace-pre-wrap break-words text-sm">{item.instructions}</p>}
+                {item.delivery && <p className="text-sm">Entrega <Delivery note={item.delivery} /></p>}
+                {item.approved_at && <p className="text-sm text-muted-foreground">Aprobado el {meetingDate(item.approved_at)}</p>}
+                {!item.submitted_at && item.assignee_id === userId && <DeliveryForm id={item.id} />}
+                {canAssign && item.submitted_at && !item.approved_at && <div key={item.submitted_at} className="flex flex-wrap gap-2">
+                  <ReviewForm id={item.id} submittedAt={item.submitted_at} approve />
+                  <ReviewForm id={item.id} submittedAt={item.submitted_at} approve={false} />
+                </div>}
+              </CardContent>
+            </Card>
+          </li>)}
+        </ul>}
+  </div>;
+}

@@ -8,6 +8,7 @@ import { Card } from "@/components/work/ui/card";
 import { meetingDate, meetingSession, meetingStatus, meetingsPath } from "@/lib/work/meetings";
 import { meetingFollowupAgenda, readMeetingDocuments } from "@/lib/work/meeting-documents";
 import { DeleteMeetingButton } from "./delete-meeting-button";
+import { ImplementationNav } from "./implementation-nav";
 import { MeetingSetup } from "./meeting-setup";
 
 export const metadata: Metadata = { title: "Horas de implementación · O R-K WORK" };
@@ -24,7 +25,7 @@ export default async function MeetingsPage({ searchParams }: {
 }) {
   const [session, filters] = await Promise.all([meetingSession(), searchParams]);
   const header = <PageHeader title="Horas de implementación" description="Programa y consulta reuniones por cuenta y proyecto." />;
-  if (!session) return <>{header}<EmptyState icon={Video} title="Supabase sin configurar" description="Conecta Supabase para consultar y guardar reuniones." /></>;
+  if (!session) return <>{header}<ImplementationNav current="meetings" /><EmptyState icon={Video} title="Supabase sin configurar" description="Conecta Supabase para consultar y guardar reuniones." /></>;
 
   const { supabase, canManage, canDelete } = session;
   const projectId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(filters.project ?? "") ? filters.project : undefined;
@@ -54,7 +55,7 @@ export default async function MeetingsPage({ searchParams }: {
   ]);
 
   if (meetings.error || projects.error || counts.some((result) => result.error)) {
-    return <>{header}<EmptyState icon={Video} title="No se pudieron consultar las reuniones" description="Comprueba la conexión y que la migración del módulo Horas de implementación esté aplicada." /></>;
+    return <>{header}<ImplementationNav current="meetings" /><EmptyState icon={Video} title="No se pudieron consultar las reuniones" description="Comprueba la conexión y que la migración del módulo Horas de implementación esté aplicada." /></>;
   }
 
   const projectOptions = projects.data as unknown as { id: string; name: string; status: string; clients: { id: string; name: string; active: boolean } }[];
@@ -76,6 +77,7 @@ export default async function MeetingsPage({ searchParams }: {
   return (
     <div className="mx-auto max-w-7xl">
       {header}
+      <ImplementationNav current="meetings" />
       <div className="grid gap-3 sm:grid-cols-3">
         {statuses.map(([key, label], index) => (
           <Card key={key} className="gap-1 p-4">
