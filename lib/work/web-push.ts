@@ -1,5 +1,5 @@
 import "server-only";
-import webPush, { type PushSubscription } from "web-push";
+import { generateVAPIDKeys, sendNotification, type PushSubscription } from "web-push";
 import { adminConfigured, createAdminClient } from "@/lib/work/supabase/admin";
 
 export const pushDeviceCookie = "ork-push-device";
@@ -44,7 +44,7 @@ async function readKeys(db: Admin) {
 export async function enablePushKeys(db: Admin) {
   const existing = await readKeys(db);
   if (existing) return existing.public_key;
-  const keys = webPush.generateVAPIDKeys();
+  const keys = generateVAPIDKeys();
   const { error } = await db.from("work_push_keys").upsert({
     id: true, public_key: keys.publicKey, private_key: keys.privateKey,
   }, { onConflict: "id", ignoreDuplicates: true });
@@ -69,7 +69,7 @@ export async function sendWorkPush(userIds: string[], notice: PushNotice, endpoi
       await Promise.all(data.slice(offset, offset + 10).map(async (row) => {
         if (!pushEndpoint(row.endpoint)) return;
         try {
-          await webPush.sendNotification({
+          await sendNotification({
             endpoint: row.endpoint,
             keys: { auth: row.auth_secret, p256dh: row.p256dh },
           }, JSON.stringify(notice), {
