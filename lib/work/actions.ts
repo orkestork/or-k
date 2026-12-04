@@ -398,6 +398,12 @@ export async function saveClientAction(_prev: FormState, fd: FormData): Promise<
   const id = text(fd, "id");
   const input = clientInput(fd);
   if (!input.name) return { error: "El nombre del cliente es obligatorio." };
+  const generate = fd.get("billingGenerate") === "on";
+  const contractValue = Number(text(fd, "billingValue").replace(/\D/g, "")) || null;
+  const firstDueOn = text(fd, "billingFirstDue") || null;
+  if (generate && (!contractValue || !firstDueOn)) {
+    return { error: "Ingresa el valor del contrato y la fecha de la primera cuota para actualizar el plan." };
+  }
   let target: string;
   try {
     if (id) {
@@ -419,14 +425,14 @@ export async function saveClientAction(_prev: FormState, fd: FormData): Promise<
           termsDays: Number(text(fd, "billingTerms") || 30),
           ivaRate: Number(text(fd, "billingIva") || 19),
           withholding: fd.get("billingWithholding") === "on",
-          contractValue: Number(text(fd, "billingValue").replace(/\D/g, "")) || null,
+          contractValue,
           installments: Number(text(fd, "billingInstallments") || 1),
           installmentFrequency: (text(fd, "billingFrequency") || "monthly") as ClientBilling["installmentFrequency"],
           installmentSplit: split,
-          firstDueOn: text(fd, "billingFirstDue") || null,
+          firstDueOn,
           notes: text(fd, "billingNotes"),
         },
-        fd.get("billingGenerate") === "on",
+        generate,
       );
     }
   } catch (e) {

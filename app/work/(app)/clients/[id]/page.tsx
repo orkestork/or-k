@@ -21,7 +21,7 @@ import { PortalAccess } from "@/components/work/clients/portal-access";
 import { ClientActiveToggle } from "@/components/work/clients/client-active-toggle";
 import { DeleteClientButton } from "@/components/work/clients/delete-client";
 import { seesAll } from "@/lib/work/people";
-import { BILLING_MODEL, PAYMENT_METHOD, contractTotal, termsLabel } from "@/lib/work/billing";
+import { BILLING_MODEL, PAYMENT_METHOD, contractTotal, scheduledInstallmentsOutOfSync, termsLabel } from "@/lib/work/billing";
 import { money } from "@/components/work/hr/labels";
 import { relativeTime, shortDate } from "@/lib/work/format";
 import { PageHeader, ClientMark } from "@/components/work/shared/page-header";
@@ -265,6 +265,12 @@ export default async function ClientDetailPage({
                   )}
                 </p>
               ) : null}
+              {scheduledInstallmentsOutOfSync(billing, clientIncome) && (
+                <p className="text-xs text-tone-warn">
+                  Estas cuotas programadas corresponden a un plan anterior.
+                  {seesAll(me) && <> <Link href={`/work/clients/${client.id}/edit`} className="underline">Actualizar plan de pagos</Link></>}
+                </p>
+              )}
               {clientIncome.length ? (
                 <ul className="mt-1 flex flex-col gap-1.5 border-t border-border pt-2">
                   {clientIncome.map((i) => (

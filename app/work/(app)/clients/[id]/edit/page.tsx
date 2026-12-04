@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { EMPTY_BILLING, getClient, getClientBilling, getClientIncome, getMe, getUsers, isAdmin, requireManager } from "@/lib/work/data";
+import { scheduledInstallmentsOutOfSync } from "@/lib/work/billing";
 import { adminConfigured } from "@/lib/work/supabase/admin";
 import { PortalAccess } from "@/components/work/clients/portal-access";
 import { Card } from "@/components/work/ui/card";
@@ -36,6 +37,7 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
         users={users}
         billing={billing ?? EMPTY_BILLING}
         hasPlan={income.some((i) => i.installmentNo)}
+        stalePlan={Boolean(billing && scheduledInstallmentsOutOfSync(billing, income))}
       />
       <Card className="mt-4 gap-3 p-5">
         <div>

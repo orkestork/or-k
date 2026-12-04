@@ -27,11 +27,13 @@ export function ClientForm({
   users,
   billing,
   hasPlan = false,
+  stalePlan = false,
 }: {
   client?: Client;
   users: WorkUserRecord[];
   billing: ClientBilling;
   hasPlan?: boolean;
+  stalePlan?: boolean;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveClientAction, { error: null });
   const staff = users.filter((u) => u.active && u.role !== "client");
@@ -82,7 +84,7 @@ export function ClientForm({
           </div>
 
           <p className="mt-2 text-sm font-medium">Facturación y pagos</p>
-          <BillingFields initial={billing} hasPlan={hasPlan} />
+          <BillingFields initial={billing} hasPlan={hasPlan} stalePlan={stalePlan} />
 
           <p className="mt-2 text-sm font-medium">Contacto principal</p>
           <div className="grid gap-4 sm:grid-cols-2">

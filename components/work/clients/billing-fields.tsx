@@ -10,7 +10,7 @@ import { money } from "@/components/work/hr/labels";
 import { BILLING_MODEL, PAYMENT_METHOD, TERMS, contractTotal, previewInstallments, termsLabel } from "@/lib/work/billing";
 
 /** Billing section of the client form (fields are posted with the form). */
-export function BillingFields({ initial, hasPlan }: { initial: ClientBilling; hasPlan: boolean }) {
+export function BillingFields({ initial, hasPlan, stalePlan }: { initial: ClientBilling; hasPlan: boolean; stalePlan: boolean }) {
   const [b, setB] = useState(initial);
   const [splitText, setSplitText] = useState(initial.installmentSplit.join(" / "));
   const set = <K extends keyof ClientBilling>(k: K, v: ClientBilling[K]) => setB((o) => ({ ...o, [k]: v }));
@@ -131,6 +131,10 @@ export function BillingFields({ initial, hasPlan }: { initial: ClientBilling; ha
         </div>
       </div>
 
+      {stalePlan && <p className="text-sm text-tone-warn">
+        Las cuotas programadas tienen valores anteriores. Completa el valor del contrato y la primera fecha, y guarda con la actualización de cuotas activada.
+      </p>}
+
       {plan.length ? (
         <div className="rounded-md border border-border">
           <p className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
@@ -153,7 +157,7 @@ export function BillingFields({ initial, hasPlan }: { initial: ClientBilling; ha
             <input
               type="checkbox"
               name="billingGenerate"
-              checked={generate ?? (!hasPlan || planChanged)}
+              checked={generate ?? (!hasPlan || stalePlan || planChanged)}
               onChange={(e) => setGenerate(e.target.checked)}
             />
             {hasPlan ? "Actualizar las cuotas programadas en Finanzas (las ya facturadas o pagadas no se tocan)" : "Crear estas cuotas en Finanzas → Ingresos"}
