@@ -45,10 +45,10 @@ export function MeetingReport({ id, title, date, client, project, documents, can
   const report = meetingReportDetails(documents);
   const open = report.compromisos.filter((item) => item.estado !== "completado");
   const hasFollowup = open.length > 0 || report.agendaProxima.length > 0;
-  return <article aria-label="Informe ejecutivo de Sonar Meet" className="overflow-hidden rounded-lg border border-[#4B1F8C]/25 bg-[#F3EFF8] text-[#0B0710]">
+  return <article aria-label="Informe ejecutivo del módulo Horas de implementación" className="overflow-hidden rounded-lg border border-[#4B1F8C]/25 bg-[#F3EFF8] text-[#0B0710]">
     <header className="space-y-5 border-b border-[#4B1F8C]/20 px-5 py-6 sm:px-8 sm:py-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className={label + " border-t-2 border-[#E3262F] pt-2"}>Sonar Meet · Borrador interno</p>
+        <p className={label + " border-t-2 border-[#E3262F] pt-2"}>Horas de implementación · Borrador interno</p>
         <Image src="/assets/brand/ork-logo-violeta.svg" width={82} height={26} alt="O R-K" className="h-6 w-auto" />
       </div>
       <h2 className="max-w-full break-words font-display text-4xl uppercase leading-[.92] sm:text-6xl">Informe ejecutivo.</h2>

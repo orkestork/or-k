@@ -1,6 +1,7 @@
 import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/work/auth/session";
+import { isAdmin } from "@/lib/work/data";
 import { managesOperation } from "@/lib/work/people";
 import { createClient } from "@/lib/work/supabase/server";
 import { readMeetingParticipants } from "./meeting-participants";
@@ -13,7 +14,7 @@ export async function meetingSession(write = false) {
   const user = await getCurrentUser();
   if (!user) redirect("/work/login");
   if (!user.active || user.role === "client" || (write && !managesOperation(user))) notFound();
-  return { supabase: await createClient(), canManage: managesOperation(user), userId: user.id };
+  return { supabase: await createClient(), canManage: managesOperation(user), canDelete: isAdmin(user), userId: user.id };
 }
 
 export function meetingDate(date: string) {

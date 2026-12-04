@@ -62,21 +62,24 @@ function ParticipantFields({ side, title }: { side: ParticipantSide; title: stri
   </fieldset>;
 }
 
-export function MeetingSetup({ projects, followup, invalidFollowup }: {
+export function MeetingSetup({ projects, followup, invalidFollowup, services, servicesUnavailable }: {
   projects: Project[]; followup: Followup | null; invalidFollowup: boolean;
+  services: { id: string; client_id: string; name: string }[];
+  servicesUnavailable: boolean;
 }) {
   const [message, action, pending] = useActionState(createMeeting, null);
   const [minutes, setMinutes] = useState("30");
   const [projectId, setProjectId] = useState(followup?.project.id ?? "");
   const [modality, setModality] = useState("online");
   const project = followup?.project ?? projects.find(({ id }) => id === projectId);
+  const clientServices = services.filter((service) => service.client_id === project?.clients.id);
   const heading = followup ? "Preparar próxima reunión" : "Nueva reunión";
 
   return <details className="group my-6 overflow-hidden rounded-xl border border-border bg-card" open={Boolean(followup || invalidFollowup)}>
     <summary className="flex cursor-pointer list-none items-center justify-between gap-4 bg-[#0B0710] px-5 py-5 text-[#F3EFF8] marker:hidden sm:px-7">
       <div className="min-w-0">
         <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[.22em] text-[#BDA5FF]">
-          <span aria-hidden className="h-px w-5 bg-[#E3262F]" /> Sonar Meet
+          <span aria-hidden className="h-px w-5 bg-[#E3262F]" /> Horas de implementación
         </p>
         <h2 className="break-words font-display text-3xl uppercase leading-none sm:text-4xl">{heading}.</h2>
       </div>
@@ -105,6 +108,13 @@ export function MeetingSetup({ projects, followup, invalidFollowup }: {
               <option value="">Selecciona un proyecto</option>
               {projects.map((item) => <option key={item.id} value={item.id}>{item.clients.name} · {item.name}</option>)}
             </select></label>}
+            {project && clientServices.length > 0 && <label className={label}>Servicio de implementación
+              <select key={project.clients.id} name="implementation_service" className={input} defaultValue="">
+                <option value="">Sin descuento de horas</option>
+                {clientServices.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}
+              </select>
+            </label>}
+            {project && servicesUnavailable && <p className="text-sm text-muted-foreground">Los servicios de implementación no están disponibles.</p>}
             <label className={label}>Tipo de reunión<select name="kind" className={input} defaultValue="seguimiento">
               {Object.entries(meetingKinds).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
             </select></label>

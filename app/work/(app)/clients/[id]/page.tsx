@@ -31,6 +31,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/work/ui/c
 import { Button } from "@/components/work/ui/button";
 import { FileText, Pencil, Pin, Plus } from "lucide-react";
 
+import { ImplementationHours } from "./implementation-hours";
+
 const ASSET_LABEL: Record<string, string> = {
   logos: "Logos",
   brandbook: "Brandbook",
@@ -117,6 +119,7 @@ export default async function ClientDetailPage({
 
       <div className="grid gap-4 lg:grid-cols-[1fr_19rem]">
         <div className="flex flex-col gap-4">
+          {supabaseConfigured && <ImplementationHours clientId={id} canEdit={Boolean(me?.active && isAdmin(me))} />}
           <Card className="gap-0 py-0">
             <CardHeader className="border-b border-border py-3">
               <CardTitle className="text-sm">Proyectos · {projects.length}</CardTitle>

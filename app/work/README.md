@@ -49,9 +49,9 @@ lib/work/               supabase/ · auth/ · navigation.tsx · utils.ts
 proxy.ts                session refresh + route guard, matched to /work only
 ```
 
-## Sonar Meet
+## Horas de implementación
 
-En el administrador, abre **Cuentas → Sonar Meet**. El panel consulta los
+En el administrador, abre **Cuentas → Horas de implementación**. El panel consulta los
 registros de Supabase, con filtros por proyecto y estado. El formulario usa la
 hora de Bogotá y solo permite crear reuniones para cuentas y proyectos activos.
 Cada proyecto aporta la relación con su cuenta de cliente. Aplica también

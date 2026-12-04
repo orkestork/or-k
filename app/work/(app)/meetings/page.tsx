@@ -7,9 +7,10 @@ import { Button } from "@/components/work/ui/button";
 import { Card } from "@/components/work/ui/card";
 import { meetingDate, meetingSession, meetingStatus, meetingsPath } from "@/lib/work/meetings";
 import { meetingFollowupAgenda, readMeetingDocuments } from "@/lib/work/meeting-documents";
+import { DeleteMeetingButton } from "./delete-meeting-button";
 import { MeetingSetup } from "./meeting-setup";
 
-export const metadata: Metadata = { title: "Sonar Meet · O R-K WORK" };
+export const metadata: Metadata = { title: "Horas de implementación · O R-K WORK" };
 
 const control = "min-h-9 w-full rounded-md border border-border bg-background px-3 py-2 text-sm";
 const statuses = [
@@ -22,10 +23,10 @@ export default async function MeetingsPage({ searchParams }: {
   searchParams: Promise<{ project?: string; status?: string; followup?: string }>;
 }) {
   const [session, filters] = await Promise.all([meetingSession(), searchParams]);
-  const header = <PageHeader title="Sonar Meet" description="Programa y consulta reuniones por cuenta y proyecto." />;
+  const header = <PageHeader title="Horas de implementación" description="Programa y consulta reuniones por cuenta y proyecto." />;
   if (!session) return <>{header}<EmptyState icon={Video} title="Supabase sin configurar" description="Conecta Supabase para consultar y guardar reuniones." /></>;
 
-  const { supabase, canManage } = session;
+  const { supabase, canManage, canDelete } = session;
   const projectId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(filters.project ?? "") ? filters.project : undefined;
   const followupId = canManage && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(filters.followup ?? "") ? filters.followup : undefined;
   const followupQuery = followupId ? supabase.from("work_meeting_recordings")
@@ -38,10 +39,11 @@ export default async function MeetingsPage({ searchParams }: {
   if (filters.status === "active") list = list.not("started_at", "is", null).is("ended_at", null);
   if (filters.status === "finished") list = list.not("ended_at", "is", null);
 
-  const [projects, meetings, source, ...counts] = await Promise.all([
+  const [projects, meetings, source, implementationServices, ...counts] = await Promise.all([
     supabase.from("projects").select("id,name,status,clients!inner(id,name,active)").order("name"),
     list.order("scheduled_at", { ascending: false }).limit(100),
     followupQuery,
+    canManage ? supabase.from("work_implementation_services").select("id,client_id,name").order("name") : null,
     ...statuses.map(([status]) => {
       let query = meetingsTable().select("id", { count: "exact", head: true });
       if (projectId) query = query.eq("project_id", projectId);
@@ -52,7 +54,7 @@ export default async function MeetingsPage({ searchParams }: {
   ]);
 
   if (meetings.error || projects.error || counts.some((result) => result.error)) {
-    return <>{header}<EmptyState icon={Video} title="No se pudieron consultar las reuniones" description="Comprueba la conexión y que la migración de Sonar Meet esté aplicada." /></>;
+    return <>{header}<EmptyState icon={Video} title="No se pudieron consultar las reuniones" description="Comprueba la conexión y que la migración del módulo Horas de implementación esté aplicada." /></>;
   }
 
   const projectOptions = projects.data as unknown as { id: string; name: string; status: string; clients: { id: string; name: string; active: boolean } }[];
@@ -83,6 +85,7 @@ export default async function MeetingsPage({ searchParams }: {
         ))}
       </div>
       {canManage && <MeetingSetup key={followupId ?? "new"} projects={activeProjects}
+        services={implementationServices?.data ?? []} servicesUnavailable={Boolean(implementationServices?.error)}
         followup={followup} invalidFollowup={Boolean(followupId && !followup)} />}
       <form className="my-5 flex flex-wrap items-end gap-3">
         <label className="text-sm">Cuenta y proyecto<select name="project" defaultValue={projectId ?? ""} className={control}>
@@ -98,14 +101,15 @@ export default async function MeetingsPage({ searchParams }: {
       {rows.length ? (
         <ul className="divide-y divide-border rounded-lg border border-border">
           {rows.map((meeting) => (
-            <li key={meeting.id}>
-              <Link href={meetingsPath + "/" + meeting.id} className="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-muted/50">
+            <li key={meeting.id} className="flex flex-wrap items-center">
+              <Link href={meetingsPath + "/" + meeting.id} className="flex flex-wrap items-center justify-between gap-2 p-4 min-w-0 flex-1 hover:bg-muted/50">
                 <div>
                   <p className="font-medium">{meeting.title}</p>
                   <p className="text-sm text-muted-foreground">{[meeting.projects?.clients?.name, meeting.projects?.name].filter(Boolean).join(" · ")}</p>
                 </div>
                 <div className="text-sm text-muted-foreground">{meetingDate(meeting.scheduled_at)} · {meetingStatus(meeting)}</div>
               </Link>
+              {canDelete && <DeleteMeetingButton id={meeting.id} title={meeting.title} />}
             </li>
           ))}
         </ul>

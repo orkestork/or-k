@@ -42,11 +42,11 @@ export default async function MeetingPage({ params, searchParams }: {
       <header className="grid min-w-0 gap-5 rounded-xl bg-[#0B0710] p-5 text-[#F3EFF8] sm:p-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:p-8">
         <div className="min-w-0 space-y-4">
           <Link href={meetingsPath} className="inline-flex items-center gap-2 rounded text-sm font-medium text-[#BDA5FF] hover:underline focus-visible:outline-2 focus-visible:outline-[#BDA5FF]">
-            <ArrowLeft className="size-4" aria-hidden /> Volver a Sonar Meet
+            <ArrowLeft className="size-4" aria-hidden /> Volver a Horas de implementación
           </Link>
           <div>
             <div className="mb-3 flex flex-wrap items-center gap-3">
-              <p className="border-t-2 border-[#E3262F] pt-1.5 text-xs font-semibold uppercase tracking-[.20em] text-[#BDA5FF]">Sonar Meet</p>
+              <p className="border-t-2 border-[#E3262F] pt-1.5 text-xs font-semibold uppercase tracking-[.20em] text-[#BDA5FF]">Horas de implementación</p>
               <span className="rounded-full border border-[#BDA5FF]/45 px-2.5 py-0.5 text-xs font-semibold text-[#F3EFF8]">{status}</span>
             </div>
             <h1 className="break-words font-display text-4xl uppercase leading-[.92] sm:text-5xl xl:text-6xl">{meeting.title}</h1>

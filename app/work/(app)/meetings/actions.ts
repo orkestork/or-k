@@ -2,6 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { adminConfigured, createAdminClient } from "@/lib/work/supabase/admin";
+import { maxMeetingAudioSegments, meetingAudioBucket, meetingAudioPath } from "@/lib/work/meeting-audio";
 import { meetingSession, meetingsPath } from "@/lib/work/meetings";
 import { meetingKinds, parseMeetingParticipants } from "@/lib/work/meeting-participants";
 
@@ -47,7 +49,13 @@ export async function createMeeting(_previous: string | null, form: FormData): P
     projectId = source.project_id;
   }
 
+  const service = field(form, "implementation_service");
+  if (service && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(service)) {
+    return "Selecciona un servicio válido.";
+  }
+
   const { data, error } = await session.supabase.from("work_meetings").insert({
+    ...(service ? { implementation_service_id: service } : {}),
     project_id: projectId,
     title,
     description,
@@ -61,6 +69,7 @@ export async function createMeeting(_previous: string | null, form: FormData): P
     scheduled_at: scheduled.toISOString(),
   }).select("id").single();
 
+  if (service && error?.code === "23514") return "Selecciona un servicio del cliente del proyecto.";
   if (error) return "No se pudo guardar la reunión. Comprueba que el proyecto siga activo e inténtalo de nuevo.";
   revalidatePath(meetingsPath);
   redirect(meetingsPath + "/" + data.id);
@@ -84,5 +93,35 @@ export async function changeMeeting(id: string, form: FormData) {
   });
   revalidatePath(meetingsPath);
   revalidatePath(path);
+  if (!error && command === "end") revalidatePath("/work/clients/[id]", "page");
   redirect(error ? path + "?error=1" : path);
+}
+
+export async function deleteMeeting(id: string): Promise<{ error?: string; warning?: string }> {
+  const session = await meetingSession();
+  if (!session?.canDelete) return { error: "Solo un administrador puede eliminar reuniones." };
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+    return { error: "La reunión no está disponible." };
+  }
+
+  const { data: recording, error: recordingError } = await session.supabase
+    .from("work_meeting_recordings").select("capture_id").eq("meeting_id", id).maybeSingle();
+  if (recordingError || (recording && !adminConfigured)) {
+    return { error: "No se pudo preparar la eliminación de la grabación." };
+  }
+
+  const { data, error } = await session.supabase.from("work_meetings")
+    .delete().eq("id", id).select("id").maybeSingle();
+  if (error || !data) return { error: "No se pudo eliminar la reunión. Actualiza la lista e inténtalo de nuevo." };
+
+  revalidatePath(meetingsPath);
+  revalidatePath(meetingsPath + "/" + id);
+  revalidatePath("/work/clients/[id]", "page");
+  if (recording) {
+    const paths = Array.from({ length: maxMeetingAudioSegments }, (_, position) =>
+      meetingAudioPath(id, recording.capture_id, position));
+    const { error: audioError } = await createAdminClient().storage.from(meetingAudioBucket).remove(paths);
+    if (audioError) return { warning: "Se eliminó la reunión, pero no se pudo borrar su archivo de audio." };
+  }
+  return {};
 }
