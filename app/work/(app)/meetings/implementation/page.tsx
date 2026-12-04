@@ -37,7 +37,7 @@ export default async function ImplementationPage({ searchParams }: {
     canAssign ? supabase.from("projects").select("id,name,client_id").eq("status", "active").order("name") : null,
     canAssign ? supabase.from("profiles").select("id,name").eq("active", true).neq("role", "client").order("name") : null,
     canAssign ? supabase.from("work_implementation_publications")
-      .select("assignment_id,title,summary,responsibilities,reference_urls").not("assignment_id", "is", null) : null,
+      .select("assignment_id,title,summary,responsibilities,team_responsibilities,joint_responsibilities,reference_urls").not("assignment_id", "is", null) : null,
   ]);
   const serviceOptions = (services?.data ?? []).map((service) => ({
     id: service.id, name: service.name, client_id: service.client_id,

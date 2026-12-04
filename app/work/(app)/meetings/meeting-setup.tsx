@@ -62,20 +62,21 @@ function ParticipantFields({ side, title }: { side: ParticipantSide; title: stri
   </fieldset>;
 }
 
-export function MeetingSetup({ projects, followup, invalidFollowup, services, servicesUnavailable }: {
+export function MeetingSetup({ projects, followup, invalidFollowup, services, servicesUnavailable, continuity }: {
   projects: Project[]; followup: Followup | null; invalidFollowup: boolean;
   services: { id: string; client_id: string; name: string }[];
   servicesUnavailable: boolean;
+  continuity?: { projectId: string; agenda: string };
 }) {
   const [message, action, pending] = useActionState(createMeeting, null);
   const [minutes, setMinutes] = useState("30");
-  const [projectId, setProjectId] = useState(followup?.project.id ?? "");
+  const [projectId, setProjectId] = useState(followup?.project.id ?? continuity?.projectId ?? "");
   const [modality, setModality] = useState("online");
   const project = followup?.project ?? projects.find(({ id }) => id === projectId);
   const clientServices = services.filter((service) => service.client_id === project?.clients.id);
-  const heading = followup ? "Preparar próxima reunión" : "Nueva reunión";
+  const heading = followup || continuity ? "Preparar próxima reunión" : "Nueva reunión";
 
-  return <details className="group my-6 overflow-hidden rounded-xl border border-border bg-card" open={Boolean(followup || invalidFollowup)}>
+  return <details className="group my-6 overflow-hidden rounded-xl border border-border bg-card" open={Boolean(followup || invalidFollowup || continuity)}>
     <summary className="flex cursor-pointer list-none items-center justify-between gap-4 bg-[#0B0710] px-5 py-5 text-[#F3EFF8] marker:hidden sm:px-7">
       <div className="min-w-0">
         <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[.22em] text-[#BDA5FF]">
@@ -90,6 +91,7 @@ export function MeetingSetup({ projects, followup, invalidFollowup, services, se
     </summary>
     <div className="px-5 py-5 sm:px-7 sm:py-6">
       {followup && <p className="mb-5 text-sm text-muted-foreground">Agenda de seguimiento de <Link className="text-primary underline" href={"/work/meetings/" + followup.id}>{followup.title}</Link>.</p>}
+      {continuity && <p className="mb-5 text-sm text-muted-foreground">La agenda parte de los compromisos publicados y su estado actual.</p>}
       {invalidFollowup && <p role="alert" className="mb-5 text-sm text-destructive">El informe de origen o su proyecto activo no están disponibles.</p>}
       {!projects.length ? <p className="text-sm text-muted-foreground">Para crear una reunión necesitas una cuenta con un proyecto activo.</p> : (
         <form action={action} className="space-y-6" onSubmit={(event) => {
@@ -100,7 +102,7 @@ export function MeetingSetup({ projects, followup, invalidFollowup, services, se
         }}>
           <fieldset className="grid min-w-0 gap-4 md:grid-cols-2">
             <legend className="mb-3 text-lg font-semibold">Datos de la reunión</legend>
-            <label className={label}>Título<input name="title" defaultValue={followup ? ("Seguimiento de " + followup.title).slice(0, 200) : undefined} required maxLength={200} className={input} /></label>
+            <label className={label}>Título<input name="title" defaultValue={followup ? ("Seguimiento de " + followup.title).slice(0, 200) : continuity ? "Seguimiento de implementación" : undefined} required maxLength={200} className={input} /></label>
             {followup ? <div className={label}>
               <p>Cuenta y proyecto</p><p className={input}>{followup.project.clients.name} · {followup.project.name}</p>
               <input type="hidden" name="followup" value={followup.id} />
@@ -147,7 +149,7 @@ export function MeetingSetup({ projects, followup, invalidFollowup, services, se
             <legend className="mb-3 text-lg font-semibold">Contexto y agenda</legend>
             <label className={label}>Objetivo<textarea name="objective" rows={3} maxLength={4000} className={input} /></label>
             <label className={label}>Descripción<textarea name="description" rows={3} maxLength={4000} className={input} /></label>
-            <label className={label + " md:col-span-2"}>Agenda<textarea name="agenda" rows={followup ? 7 : 3} defaultValue={followup?.agenda} maxLength={8000} className={input} /></label>
+            <label className={label + " md:col-span-2"}>Agenda<textarea name="agenda" rows={followup || continuity ? 9 : 3} defaultValue={followup?.agenda ?? continuity?.agenda} maxLength={8000} className={input} /></label>
           </fieldset>
           {message && <p role="alert" className="rounded-md border border-destructive/40 px-3 py-2 text-sm text-destructive">{message}</p>}
           <div className="flex flex-wrap gap-2 border-t border-border pt-4">

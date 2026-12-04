@@ -8,7 +8,7 @@ import { changeMeeting } from "../actions";
 import { MeetingClock } from "./meeting-clock";
 import { MeetingRecorder } from "./meeting-recorder";
 import { MeetingPlayback } from "./meeting-playback";
-import { readMeetingDocuments } from "@/lib/work/meeting-documents";
+import { readMeetingDocuments, type MeetingCommitment } from "@/lib/work/meeting-documents";
 import { meetingKinds, participantSides, readMeetingParticipants } from "@/lib/work/meeting-participants";
 import { MeetingReport } from "./meeting-report";
 import { PublicationForm } from "../publication-form";
@@ -33,12 +33,12 @@ export default async function MeetingPage({ params, searchParams }: {
       ? session.supabase.from("work_meeting_recordings").select("documents,transcript,consent_by,queued_at,processing_error,segment_count,transcribed_segments").eq("meeting_id", id).maybeSingle()
       : { data: null, error: null },
     session.canDelete && meeting.ended_at ? session.supabase.from("work_implementation_publications")
-      .select("title,summary,responsibilities,reference_urls").eq("meeting_id", id).maybeSingle() : null,
+      .select("title,summary,responsibilities,team_responsibilities,joint_responsibilities,reference_urls").eq("meeting_id", id).maybeSingle() : null,
   ]);
   const documents = readMeetingDocuments(recording?.documents);
-  const suggestedResponsibilities = documents && "version" in documents
-    ? documents.compromisos.filter((item) => (item.parte === "cliente" || item.parte === "conjunto") && item.estado !== "completado")
-      .map((item) => [item.acuerdo, item.responsable, item.fecha].join(" · ").replace(/\s+/g, " ").slice(0, 500)).slice(0, 20)
+  const suggested = (side: MeetingCommitment["parte"]) => documents && "version" in documents
+    ? documents.compromisos.filter((item) => item.parte === side && item.estado !== "completado")
+      .map((item) => `${item.responsable} | ${item.acuerdo} · ${item.fecha}`.replace(/\s+/g, " ").slice(0, 500)).slice(0, 20)
     : [];
   const project = meeting.projects as unknown as { name: string; clients: { name: string } | null } | null;
   const participants = readMeetingParticipants(meeting.participants);
@@ -109,7 +109,8 @@ export default async function MeetingPage({ params, searchParams }: {
             canManage={session.canManage} hasTranscript={Boolean(recording?.transcript)} />}
           {session.canDelete && meeting.ended_at && project?.clients && !publication?.error && (
             <PublicationForm kind="meeting" id={id} defaultTitle={meeting.title} client={project.clients.name}
-              suggestedResponsibilities={suggestedResponsibilities} existing={publication?.data ?? undefined} />
+              suggestedResponsibilities={suggested("cliente")} suggestedTeam={suggested("ork")} suggestedJoint={suggested("conjunto")}
+              existing={publication?.data ?? undefined} />
           )}
           {(meeting.location || meeting.description || meeting.objective || meeting.agenda) && (
             <section className="space-y-4 rounded-lg border border-border bg-card p-5">

@@ -99,6 +99,9 @@ export default async function ClientDetailPage({
         description={`${client.industry} · cliente desde ${shortDate(client.since)}`}
         actions={
           <>
+            {me?.active && <Button size="sm" variant="outline" asChild>
+              <Link href={`/work/clients/${client.id}/followup`}>Seguimiento</Link>
+            </Button>}
             {me?.active && me.role === "super_admin" ? <DeleteClientButton id={client.id} name={client.name} /> : null}
             {seesAll(me) ? <>
               <ClientActiveToggle id={client.id} name={client.name} active={client.active} />

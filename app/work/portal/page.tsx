@@ -51,7 +51,7 @@ export default async function PortalHome() {
   const projectsWithoutRequests = activeProjects.filter((p) => !requests.some((r) => r.projectId === p.id));
   const hasPlans = Boolean(implementation?.plans.length);
   const overview = <>
-    <Greeting name={me?.name ?? ""} clientName={client?.name ?? ""} />
+    <Greeting name={me?.name ?? ""} clientName={client?.name ?? ""} branded={hasPlans} />
     {me?.clientId && <LiveImplementationBalance clientId={me.clientId} />}
     {implementation?.unavailable && <p role="alert" className="text-sm text-muted-foreground">El saldo de implementación no está disponible.</p>}
     {implementation && hasPlans && <ImplementationBalanceOverview plans={implementation.plans} />}
@@ -233,17 +233,20 @@ export default async function PortalHome() {
   );
 }
 
-function Greeting({ name, clientName }: { name: string; clientName: string }) {
+function Greeting({ name, clientName, branded }: { name: string; clientName: string; branded: boolean }) {
   const hour = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "America/Bogota" }));
   const hello = hour < 12 ? "Buenos días" : hour < 19 ? "Buenas tardes" : "Buenas noches";
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <p className="text-sm text-muted-foreground">{clientName}</p>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {hello}, {name.split(" ")[0]}
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">Así va tu trabajo con O R-K.</p>
+        {branded ? <>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[.17em] text-muted-foreground">Portal de {clientName}</p>
+          <h1 className="font-display text-4xl uppercase leading-none sm:text-6xl">Tu implementación.</h1>
+        </> : <>
+          <p className="text-sm text-muted-foreground">{clientName}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{hello}, {name.split(" ")[0]}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Así va tu trabajo con O R-K.</p>
+        </>}
       </div>
       <Button size="sm" asChild>
         <Link href="/work/portal/new">

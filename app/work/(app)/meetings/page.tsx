@@ -7,6 +7,7 @@ import { Button } from "@/components/work/ui/button";
 import { Card } from "@/components/work/ui/card";
 import { meetingDate, meetingSession, meetingStatus, meetingsPath } from "@/lib/work/meetings";
 import { meetingFollowupAgenda, readMeetingDocuments } from "@/lib/work/meeting-documents";
+import { followupAgenda, type FollowupItem } from "@/lib/work/implementation-followup";
 import { DeleteMeetingButton } from "./delete-meeting-button";
 import { ImplementationNav } from "./implementation-nav";
 import { MeetingSetup } from "./meeting-setup";
@@ -21,7 +22,7 @@ const statuses = [
 ] as const;
 
 export default async function MeetingsPage({ searchParams }: {
-  searchParams: Promise<{ project?: string; status?: string; followup?: string }>;
+  searchParams: Promise<{ project?: string; status?: string; followup?: string; seguimiento?: string }>;
 }) {
   const [session, filters] = await Promise.all([meetingSession(), searchParams]);
   const header = <PageHeader title="Horas de implementación" description="Programa y consulta reuniones por cuenta y proyecto." />;
@@ -30,6 +31,7 @@ export default async function MeetingsPage({ searchParams }: {
   const { supabase, canManage, canDelete } = session;
   const projectId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(filters.project ?? "") ? filters.project : undefined;
   const followupId = canManage && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(filters.followup ?? "") ? filters.followup : undefined;
+  const continuityId = canManage && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(filters.seguimiento ?? "") ? filters.seguimiento : undefined;
   const followupQuery = followupId ? supabase.from("work_meeting_recordings")
     .select("documents,work_meetings!inner(title,project_id,ended_at)")
     .eq("meeting_id", followupId).not("work_meetings.ended_at", "is", null).maybeSingle() : null;
@@ -40,11 +42,12 @@ export default async function MeetingsPage({ searchParams }: {
   if (filters.status === "active") list = list.not("started_at", "is", null).is("ended_at", null);
   if (filters.status === "finished") list = list.not("ended_at", "is", null);
 
-  const [projects, meetings, source, implementationServices, ...counts] = await Promise.all([
+  const [projects, meetings, source, implementationServices, continuityTasks, ...counts] = await Promise.all([
     supabase.from("projects").select("id,name,status,clients!inner(id,name,active)").order("name"),
     list.order("scheduled_at", { ascending: false }).limit(100),
     followupQuery,
     canManage ? supabase.from("work_implementation_services").select("id,client_id,name").order("name") : null,
+    continuityId ? supabase.rpc("work_implementation_followup", { target_client: continuityId }) : null,
     ...statuses.map(([status]) => {
       let query = meetingsTable().select("id", { count: "exact", head: true });
       if (projectId) query = query.eq("project_id", projectId);
@@ -69,6 +72,11 @@ export default async function MeetingsPage({ searchParams }: {
     title: sourceMeeting.title,
     agenda: meetingFollowupAgenda(sourceDocuments),
   } : null;
+  const continuityProjects = continuityId ? activeProjects.filter((project) => project.clients.id === continuityId) : [];
+  const continuity = !followup && continuityProjects.length && continuityTasks && !continuityTasks.error ? {
+    projectId: continuityProjects[0].id,
+    agenda: followupAgenda((continuityTasks.data ?? []) as FollowupItem[]),
+  } : undefined;
   const rows = meetings.data as unknown as {
     id: string; title: string; scheduled_at: string; started_at: string | null; ended_at: string | null;
     projects: { name: string; clients: { name: string } | null } | null;
@@ -86,7 +94,9 @@ export default async function MeetingsPage({ searchParams }: {
           </Card>
         ))}
       </div>
-      {canManage && <MeetingSetup key={followupId ?? "new"} projects={activeProjects}
+      {continuityId && !continuity && !followup && <p role="alert" className="mt-4 text-sm text-destructive">No se pudo preparar la agenda. Comprueba el acceso y que la cuenta tenga un proyecto activo.</p>}
+      {canManage && <MeetingSetup key={followupId ?? continuityId ?? "new"} projects={continuity ? continuityProjects : activeProjects}
+        continuity={continuity}
         services={implementationServices?.data ?? []} servicesUnavailable={Boolean(implementationServices?.error)}
         followup={followup} invalidFollowup={Boolean(followupId && !followup)} />}
       <form className="my-5 flex flex-wrap items-end gap-3">

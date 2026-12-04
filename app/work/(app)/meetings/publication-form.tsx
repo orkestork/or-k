@@ -10,15 +10,19 @@ export type ExistingPublication = {
   title: string;
   summary: string;
   responsibilities: string[];
+  team_responsibilities: string[];
+  joint_responsibilities: string[];
   reference_urls: string[];
 };
 
-export function PublicationForm({ id, kind, defaultTitle, client, suggestedResponsibilities = [], existing }: {
+export function PublicationForm({ id, kind, defaultTitle, client, suggestedResponsibilities = [], suggestedTeam = [], suggestedJoint = [], existing }: {
   id: string;
   kind: "meeting" | "assignment";
   defaultTitle: string;
   client: string;
   suggestedResponsibilities?: string[];
+  suggestedTeam?: string[];
+  suggestedJoint?: string[];
   existing?: ExistingPublication;
 }) {
   const [state, action, pending] = useActionState(saveImplementationPublication.bind(null, kind, id), null);
@@ -39,8 +43,16 @@ export function PublicationForm({ id, kind, defaultTitle, client, suggestedRespo
         <Textarea name="summary" maxLength={8000} defaultValue={existing?.summary} required />
       </label>
       <label className="text-sm">Responsabilidades del cliente
-        <Textarea name="responsibilities" maxLength={10000} placeholder="Una por línea. Incluye responsable y fecha si están acordados."
+        <Textarea name="responsibilities" maxLength={10000} placeholder="Responsable | Acuerdo y fecha. Uno por línea."
           defaultValue={(existing?.responsibilities ?? suggestedResponsibilities).join("\n")} />
+      </label>
+      <label className="text-sm">Compromisos de O R-K
+        <Textarea name="teamResponsibilities" maxLength={10000} placeholder="Responsable | Acuerdo y fecha. Uno por línea."
+          defaultValue={(existing?.team_responsibilities ?? suggestedTeam).join("\n")} />
+      </label>
+      <label className="text-sm">Compromisos de ambas partes
+        <Textarea name="jointResponsibilities" maxLength={10000} placeholder="Responsables | Acuerdo y fecha. Uno por línea."
+          defaultValue={(existing?.joint_responsibilities ?? suggestedJoint).join("\n")} />
       </label>
       <label className="text-sm">Enlaces a entregables, actas o documentos
         <Textarea name="references" maxLength={24000} placeholder="Un enlace con acceso para el cliente por línea"

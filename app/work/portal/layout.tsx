@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getClient, getMe } from "@/lib/work/data";
@@ -6,6 +7,8 @@ import { signOut } from "@/lib/work/auth/actions";
 import { Toaster } from "@/components/work/ui/sonner";
 import { ThemeToggle } from "@/components/work/theme/theme-toggle";
 import { ClientMark } from "@/components/work/shared/page-header";
+
+import { PortalNavigation } from "./portal-navigation";
 
 export const dynamic = "force-dynamic";
 
@@ -43,12 +46,7 @@ export default async function PortalLayout({ children }: { children: React.React
           </div>
         </div>
       </header>
-      {client && <nav aria-label="Portal del cliente" className="border-b border-border">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 text-sm">
-          <Link href="/work/portal" className="text-muted-foreground hover:text-foreground hover:underline">Tus proyectos</Link>
-          <Link href="/work/portal/implementation" className="font-medium text-primary hover:underline">Implementación</Link>
-        </div>
-      </nav>}
+      {client && <Suspense fallback={null}><PortalNavigation /></Suspense>}
       <main className="mx-auto max-w-6xl px-4 py-8">
         {me.active && client ? (
           children
