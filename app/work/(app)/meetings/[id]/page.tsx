@@ -2,9 +2,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, Building2, ChevronDown, FileText, UsersRound } from "lucide-react";
 import { notFound } from "next/navigation";
+import { VideoCall } from "@/components/work/calendar/video-call";
+import { videoRoomConfig } from "@/lib/work/video-room";
 import { Button } from "@/components/work/ui/button";
 import { meetingDate, meetingSession, meetingStatus, meetingsPath } from "@/lib/work/meetings";
-import { changeMeeting } from "../actions";
+import { changeMeeting, retryVideoRoomClose } from "../actions";
 import { MeetingClock } from "./meeting-clock";
 import { MeetingRecorder } from "./meeting-recorder";
 import { MeetingPlayback } from "./meeting-playback";
@@ -23,7 +25,7 @@ export default async function MeetingPage({ params, searchParams }: {
   const [session, { id }, { error }] = await Promise.all([meetingSession(), params, searchParams]);
   if (!session || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) notFound();
   const { data: meeting } = await session.supabase.from("work_meetings")
-    .select("title,description,meeting_kind,participants,objective,agenda,modality,location,scheduled_at,planned_minutes,added_minutes,started_at,ended_at,projects(name,clients(name))")
+    .select("title,description,meeting_kind,participants,objective,agenda,modality,internal_video,location,scheduled_at,planned_minutes,added_minutes,started_at,ended_at,projects(name,clients(name))")
     .eq("id", id).maybeSingle();
   if (!meeting) notFound();
 
@@ -76,7 +78,13 @@ export default async function MeetingPage({ params, searchParams }: {
         </div>
       </header>
 
-      {error && <p role="alert" className="text-sm text-destructive">No se pudo actualizar la reunión. Comprueba su estado e intenta de nuevo.</p>}
+      {error === "video-close" ? <div className="space-y-2">
+        <p role="alert" className="text-sm text-destructive">La reunión terminó, pero el servidor de video no confirmó el cierre.</p>
+        {session.canManage && meeting.internal_video && meeting.ended_at && <form action={retryVideoRoomClose.bind(null, id)}>
+          <Button variant="outline" size="sm">Reintentar cierre de la sala</Button>
+        </form>}
+      </div> : error && <p role="alert" className="text-sm text-destructive">{error === "video" ? "No se pudo abrir la videollamada. Revisa el servidor e intenta de nuevo." : "No se pudo actualizar la reunión. Comprueba su estado e intenta de nuevo."}</p>}
+      {meeting.internal_video && meeting.started_at && !meeting.ended_at && videoRoomConfig() && <VideoCall key={id} meetingId={id} />}
       <div className={styles.columns}>
         <section aria-label="Contenido de la reunión" className="min-w-0 space-y-5">
           {session.canManage && !meeting.started_at && (
@@ -97,7 +105,7 @@ export default async function MeetingPage({ params, searchParams }: {
               </details>
             </div>
           )}
-          {session.canManage && meeting.started_at && !documents && !recordingError && (
+          {session.canManage && meeting.started_at && !meeting.internal_video && !documents && !recordingError && (
             <MeetingRecorder key={id} id={id} userId={session.userId} active={!meeting.ended_at}
               transcribed={recording?.transcribed_segments ?? 0} segments={segments}
               complete={false} queued={Boolean(recording?.queued_at)} queueError={recording?.processing_error ?? null}

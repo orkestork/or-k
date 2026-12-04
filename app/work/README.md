@@ -146,3 +146,28 @@ por varios segmentos, restaúrala y comprueba que todos se sincronizan.
 Recarga y retoma la captura. Finaliza, encola y cierra la pestaña.
 Comprueba que el procesador genera ambos documentos sin la pestaña
 abierta y que un usuario sin acceso al proyecto no puede leer el audio.
+
+## Videollamadas en infraestructura propia
+
+O R-K emite tokens privados para un servidor LiveKit de código abierto alojado
+por el equipo. Prepara un servidor Linux con IP pública, un dominio con TLS,
+conectividad UDP y TURN. Usa el [generador oficial para servidores Linux](https://docs.livekit.io/transport/self-hosting/vm/) para preparar Docker Compose, TLS y TURN. Conserva los archivos generados que contengan secretos fuera del repositorio.
+
+Desactiva la creación de salas por los participantes en el servidor.
+
+```yaml
+room:
+  auto_create: false
+```
+
+Configura `ORK_VIDEO_URL` con la URL `wss://` del servidor y añade
+`ORK_VIDEO_API_KEY` y `ORK_VIDEO_API_SECRET` como variables de servidor en
+Vercel. Publica una versión con esas variables. La opción de videollamada
+solo aparece en la configuración de una reunión virtual cuando están
+disponibles. Al elegirla, las cuentas activas del cliente pueden ver la
+reunión en su portal. La misma sala se usa para una llamada individual o grupal. El anfitrión la inicia y finaliza desde O R-K WORK. Cada conexión recibe su propio identificador.
+
+Verifica una llamada entre dos cuentas, usando dos redes distintas cuando
+sea posible. Confirma audio, video, pantalla compartida, rechazo de otra
+cuenta y desconexión al finalizar. Este flujo no graba el audio o video
+multilateral de la llamada.

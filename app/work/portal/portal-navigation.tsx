@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 
 const destinations = [
   { label: "Inicio", href: "/work/portal" },
+  { label: "Reuniones", href: "/work/portal/reuniones" },
   { label: "Implementación", href: "/work/portal/implementation" },
   { label: "Tareas pendientes", href: "/work/portal/followup?vista=pendientes" },
   { label: "Responsables", href: "/work/portal/followup?vista=responsables" },

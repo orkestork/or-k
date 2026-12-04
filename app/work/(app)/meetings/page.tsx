@@ -8,6 +8,7 @@ import { Card } from "@/components/work/ui/card";
 import { meetingDate, meetingSession, meetingStatus, meetingsPath } from "@/lib/work/meetings";
 import { meetingFollowupAgenda, readMeetingDocuments } from "@/lib/work/meeting-documents";
 import { followupAgenda, type FollowupItem } from "@/lib/work/implementation-followup";
+import { videoRoomConfig } from "@/lib/work/video-room";
 import { DeleteMeetingButton } from "./delete-meeting-button";
 import { ImplementationNav } from "./implementation-nav";
 import { MeetingSetup } from "./meeting-setup";
@@ -103,7 +104,7 @@ export default async function MeetingsPage({ searchParams }: {
       </div>
       {continuityId && !continuity && !followup && <p role="alert" className="mt-4 text-sm text-destructive">No se pudo preparar la agenda. Comprueba el acceso y que la cuenta tenga un proyecto activo.</p>}
       {canManage && <MeetingSetup key={followupId ?? continuityId ?? (calendarDraft ? JSON.stringify(calendarDraft) : "new")} projects={continuity ? continuityProjects : activeProjects}
-        continuity={continuity} calendarDraft={calendarDraft}
+        continuity={continuity} calendarDraft={calendarDraft} videoAvailable={Boolean(videoRoomConfig())}
         services={implementationServices?.data ?? []} servicesUnavailable={Boolean(implementationServices?.error)}
         followup={followup} invalidFollowup={Boolean(followupId && !followup)} />}
       <form className="my-5 flex flex-wrap items-end gap-3">

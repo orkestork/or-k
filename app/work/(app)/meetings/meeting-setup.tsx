@@ -62,10 +62,11 @@ function ParticipantFields({ side, title }: { side: ParticipantSide; title: stri
   </fieldset>;
 }
 
-export function MeetingSetup({ projects, followup, invalidFollowup, services, servicesUnavailable, continuity, calendarDraft }: {
+export function MeetingSetup({ projects, followup, invalidFollowup, services, servicesUnavailable, continuity, calendarDraft, videoAvailable }: {
   projects: Project[]; followup: Followup | null; invalidFollowup: boolean;
   services: { id: string; client_id: string; name: string }[];
   servicesUnavailable: boolean;
+  videoAvailable: boolean;
   calendarDraft?: { title: string; scheduled: string; projectId: string };
   continuity?: { projectId: string; agenda: string };
 }) {
@@ -73,6 +74,7 @@ export function MeetingSetup({ projects, followup, invalidFollowup, services, se
   const [minutes, setMinutes] = useState("30");
   const [projectId, setProjectId] = useState(followup?.project.id ?? continuity?.projectId ?? calendarDraft?.projectId ?? "");
   const [modality, setModality] = useState("online");
+  const [internalVideo, setInternalVideo] = useState(false);
   const project = followup?.project ?? projects.find(({ id }) => id === projectId);
   const clientServices = services.filter((service) => service.client_id === project?.clients.id);
   const heading = followup || continuity ? "Preparar próxima reunión" : "Nueva reunión";
@@ -124,7 +126,11 @@ export function MeetingSetup({ projects, followup, invalidFollowup, services, se
             <label className={label}>Modalidad<select name="modality" className={input} value={modality} onChange={(event) => setModality(event.target.value)}>
               <option value="online">Virtual</option><option value="in_person">Presencial</option>
             </select></label>
-            <label className={label}>{modality === "online" ? "Enlace de la reunión" : "Lugar de la reunión"}<input name="location" maxLength={1000} className={input} /></label>
+            {modality === "online" && videoAvailable && <label className="flex items-center gap-2 text-sm font-medium">
+              <input name="internal_video" type="checkbox" checked={internalVideo} onChange={(event) => setInternalVideo(event.target.checked)} />
+              Videollamada O R-K · visible para las cuentas activas del cliente
+            </label>}
+            {(modality !== "online" || !internalVideo) && <label className={label}>{modality === "online" ? "Enlace de la reunión" : "Lugar de la reunión"}<input name="location" maxLength={1000} className={input} /></label>}
             <label className={label}>Fecha y hora de Bogotá<input name="scheduled" type="datetime-local" defaultValue={calendarDraft?.scheduled} className={input} /></label>
             <div className="space-y-2 md:col-span-2">
               <label className={label}>Duración en minutos

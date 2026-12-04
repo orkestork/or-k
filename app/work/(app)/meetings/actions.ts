@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { closeVideoRoom, openVideoRoom, videoRoomConfig } from "@/lib/work/video-room";
 import { revalidatePath } from "next/cache";
 import { adminConfigured, createAdminClient } from "@/lib/work/supabase/admin";
 import { maxMeetingAudioSegments, meetingAudioBucket, meetingAudioPath } from "@/lib/work/meeting-audio";
@@ -29,6 +30,8 @@ export async function createMeeting(_previous: string | null, form: FormData): P
   const location = field(form, "location");
   const minutes = Number(field(form, "minutes"));
   const modality = field(form, "modality");
+  const internalVideo = modality === "online" && form.get("internal_video") === "on";
+  if (internalVideo && !videoRoomConfig()) return "El servidor de videollamadas de O R-K aún no está configurado.";
 
   if (!title || title.length > 200 || description.length > 4000 || objective.length > 4000 || agenda.length > 8000 ||
     !Object.hasOwn(meetingKinds, kind) ||
@@ -64,6 +67,7 @@ export async function createMeeting(_previous: string | null, form: FormData): P
     objective,
     agenda,
     modality,
+    ...(internalVideo ? { internal_video: true } : {}),
     location,
     planned_minutes: minutes,
     scheduled_at: scheduled.toISOString(),
@@ -73,6 +77,7 @@ export async function createMeeting(_previous: string | null, form: FormData): P
   if (error) return "No se pudo guardar la reunión. Comprueba que el proyecto siga activo e inténtalo de nuevo.";
   revalidatePath(meetingsPath);
   revalidatePath("/work/calendar");
+  if (internalVideo) revalidatePath("/work/portal/reuniones");
   redirect(meetingsPath + "/" + data.id);
 }
 
@@ -87,6 +92,13 @@ export async function changeMeeting(id: string, form: FormData) {
     redirect(path + "?error=1");
   }
 
+  const { data: meeting } = (command === "start" || command === "end") && videoRoomConfig()
+    ? await session.supabase.from("work_meetings").select("internal_video,started_at")
+      .eq("id", id).is("ended_at", null).maybeSingle()
+    : { data: null };
+  if (command === "start" && meeting?.internal_video && !meeting.started_at) {
+    try { await openVideoRoom(id); } catch { redirect(path + "?error=video"); }
+  }
   const { error } = await session.supabase.rpc("work_change_meeting", {
     meeting: id,
     command,
@@ -95,7 +107,12 @@ export async function changeMeeting(id: string, form: FormData) {
   revalidatePath(meetingsPath);
   revalidatePath("/work/calendar");
   revalidatePath(path);
-  if (!error && command === "end") revalidatePath("/work/clients/[id]", "page");
+  if (!error && command === "end") {
+    const closed = !meeting?.internal_video || await closeVideoRoom(id);
+    revalidatePath("/work/clients/[id]", "page");
+    revalidatePath("/work/portal/reuniones");
+    if (!closed) redirect(path + "?error=video-close");
+  }
   redirect(error ? path + "?error=1" : path);
 }
 
@@ -113,11 +130,13 @@ export async function deleteMeeting(id: string): Promise<{ error?: string; warni
   }
 
   const { data, error } = await session.supabase.from("work_meetings")
-    .delete().eq("id", id).select("id").maybeSingle();
+    .delete().eq("id", id).select("id,internal_video").maybeSingle();
   if (error || !data) return { error: "No se pudo eliminar la reunión. Actualiza la lista e inténtalo de nuevo." };
 
   revalidatePath(meetingsPath);
   revalidatePath("/work/calendar");
+  const closed = !data.internal_video || await closeVideoRoom(id);
+  revalidatePath("/work/portal/reuniones");
   revalidatePath(meetingsPath + "/" + id);
   revalidatePath("/work/clients/[id]", "page");
   if (recording) {
@@ -126,5 +145,16 @@ export async function deleteMeeting(id: string): Promise<{ error?: string; warni
     const { error: audioError } = await createAdminClient().storage.from(meetingAudioBucket).remove(paths);
     if (audioError) return { warning: "Se eliminó la reunión, pero no se pudo borrar su archivo de audio." };
   }
-  return {};
+  return closed ? {} : { warning: "Se eliminó la reunión, pero no se pudo confirmar el cierre de la videollamada." };
+}
+
+
+export async function retryVideoRoomClose(id: string) {
+  const session = await meetingSession(true);
+  if (!session || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) redirect(meetingsPath);
+  const path = meetingsPath + "/" + id;
+  const { data } = await session.supabase.from("work_meetings").select("id").eq("id", id)
+    .eq("internal_video", true).not("ended_at", "is", null).maybeSingle();
+  if (!data) redirect(path);
+  redirect(await closeVideoRoom(id) ? path : path + "?error=video-close");
 }
