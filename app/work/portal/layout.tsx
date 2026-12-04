@@ -43,6 +43,12 @@ export default async function PortalLayout({ children }: { children: React.React
           </div>
         </div>
       </header>
+      {client && <nav aria-label="Portal del cliente" className="border-b border-border">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 text-sm">
+          <Link href="/work/portal" className="text-muted-foreground hover:text-foreground hover:underline">Tus proyectos</Link>
+          <Link href="/work/portal/implementation" className="font-medium text-primary hover:underline">Implementación</Link>
+        </div>
+      </nav>}
       <main className="mx-auto max-w-6xl px-4 py-8">
         {me.active && client ? (
           children

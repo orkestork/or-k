@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/work/shared/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/work/ui/card";
 import { meetingDate, meetingSession } from "@/lib/work/meetings";
 import { implementationDate, implementationDuration, implementationPath, type ImplementationTask, type ImplementationTiming } from "@/lib/work/implementation";
+import { PublicationForm, type ExistingPublication } from "../publication-form";
 import { ImplementationNav } from "../implementation-nav";
 import { AssignForm, ReviewForm } from "./forms";
 import { TaskTimer } from "./task-timer";
@@ -28,13 +29,15 @@ export default async function ImplementationPage({ searchParams }: {
   if (!session) return <>{header}<ImplementationNav current="work" /><p>Conecta Supabase para consultar las asignaciones.</p></>;
 
   const { supabase, canDelete: canAssign, userId } = session;
-  const [inbox, timing, services, projects, people] = await Promise.all([
+  const [inbox, timing, services, projects, people, publications] = await Promise.all([
     supabase.rpc("work_implementation_task_board"),
     supabase.rpc("work_implementation_timing"),
     canAssign ? supabase.from("work_implementation_services")
       .select("id,name,client_id,clients!inner(name,active)").eq("clients.active", true).order("name") : null,
     canAssign ? supabase.from("projects").select("id,name,client_id").eq("status", "active").order("name") : null,
     canAssign ? supabase.from("profiles").select("id,name").eq("active", true).neq("role", "client").order("name") : null,
+    canAssign ? supabase.from("work_implementation_publications")
+      .select("assignment_id,title,summary,responsibilities,reference_urls").not("assignment_id", "is", null) : null,
   ]);
   const serviceOptions = (services?.data ?? []).map((service) => ({
     id: service.id, name: service.name, client_id: service.client_id,
@@ -42,6 +45,8 @@ export default async function ImplementationPage({ searchParams }: {
   }));
   const assignments = ((inbox.data ?? []) as ImplementationTask[]).filter((item) => !assignment || item.id === assignment);
 
+  const publicationsById = new Map(((publications?.data ?? []) as (ExistingPublication & { assignment_id: string })[])
+    .map((item) => [item.assignment_id, item]));
   const timingById = new Map(((timing.data ?? []) as ImplementationTiming[]).map((value) => [value.id, value]));
 
   return <div className="mx-auto max-w-7xl">
@@ -112,6 +117,8 @@ export default async function ImplementationPage({ searchParams }: {
                   submittedAt={item.submitted_at} mayWork={!item.submitted_at && item.assignee_id === userId}
                   mayReview={canAssign && !item.approved_at} legacyMinutes={item.delivered_minutes} />
                   : timing.error && <p className="text-sm text-destructive">El temporizador no está disponible.</p>}
+                {canAssign && item.approved_at && !publications?.error && <PublicationForm kind="assignment" id={item.id}
+                  client={item.client_name} defaultTitle={item.title} existing={publicationsById.get(item.id)} />}
                 {canAssign && item.submitted_at && !item.approved_at && <div key={item.submitted_at} className="flex flex-wrap gap-2">
                   <ReviewForm id={item.id} submittedAt={item.submitted_at} approve />
                   <ReviewForm id={item.id} submittedAt={item.submitted_at} approve={false} />
