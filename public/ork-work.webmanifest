@@ -1,0 +1,16 @@
+{
+  "id": "/work/",
+  "name": "O R-K WORK",
+  "short_name": "O R-K",
+  "lang": "es-CO",
+  "description": "Agenda, reuniones y trabajo de O R-K.",
+  "start_url": "/work/home",
+  "scope": "/work/",
+  "display": "standalone",
+  "background_color": "#F3EFF8",
+  "theme_color": "#4B1F8C",
+  "icons": [
+    { "src": "/assets/brand/ork-app-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/assets/brand/ork-app-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

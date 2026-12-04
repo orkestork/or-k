@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { LoginForm } from "@/components/work/auth/login-form";
@@ -35,6 +36,8 @@ export default function LoginPage() {
             <Suspense fallback={null}>
               <LoginForm />
             </Suspense>
+
+            <Link href="/work/install" className="mt-4 inline-block text-sm text-primary hover:underline">Instalar O R-K en el celular</Link>
 
             {!supabaseConfigured ? (
               <p className="mt-4 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">

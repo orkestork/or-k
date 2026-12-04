@@ -8,6 +8,7 @@ const LOGIN_PATH = "/work/login";
 function isPublicWorkPath(pathname: string) {
   return (
     pathname === LOGIN_PATH ||
+    pathname === "/work/install" ||
     pathname.startsWith("/work/auth") ||
     pathname === "/work/forgot-password" ||
     pathname === "/work/reset-password"

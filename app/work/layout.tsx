@@ -29,6 +29,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "O R-K WORK",
   description: "Operación interna de O R-K — solicitudes, proyectos, revisión y entregas.",
+  manifest: "/ork-work.webmanifest",
+  icons: { apple: "/assets/brand/ork-app-192.png" },
+  appleWebApp: { capable: true, title: "O R-K WORK" },
   robots: { index: false, follow: false },
 };
 

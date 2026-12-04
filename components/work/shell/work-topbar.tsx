@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Menu } from "lucide-react";
 import type { WorkUser } from "@/lib/work/auth/session";
 import type { Notification } from "@/types/work/domain";
@@ -100,6 +101,9 @@ export function WorkTopbar({
               </p>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/work/install">Instalar O R-K</Link>
+            </DropdownMenuItem>
             <form action={signOut}>
               <DropdownMenuItem asChild>
                 <button type="submit" className="w-full">
