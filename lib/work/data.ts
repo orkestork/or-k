@@ -560,22 +560,27 @@ export async function getNotifications(): Promise<Notification[]> {
   );
 
   // Deadline alerts are derived live instead of stored.
+  const now = new Date();
+  const bogotaDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" });
+  const today = bogotaDate.format(now);
   const soon = check(
     await supabase
       .from("requests")
       .select("id, title, deadline")
       .or(`assignee_id.eq.${me.id},collaborator_ids.cs.{${me.id}}`)
       .not("state", "in", `(${DEADLINE_MET.join(",")})`)
-      .lte("deadline", new Date(Date.now() + 2 * 86_400_000).toISOString()),
+      .lte("deadline", new Date(now.getTime() + 2 * DAY_MS).toISOString()),
   ).map(
     (r): Notification => {
-      const days = Math.round((+new Date(r.deadline) - Date.now()) / 86_400_000);
+      const deadline = new Date(r.deadline);
+      const overdue = deadline < now;
+      const days = dayDiff(bogotaDate.format(deadline), today);
       return {
         id: `deadline-${r.id}`,
         at: r.deadline,
         kind: "deadline",
         body:
-          days < 0
+          overdue
             ? `${r.id} · ${r.title} está vencida`
             : `${r.id} · ${r.title} vence ${days === 0 ? "hoy" : `en ${days} día(s)`}`,
         href: `/work/requests/${r.id}`,

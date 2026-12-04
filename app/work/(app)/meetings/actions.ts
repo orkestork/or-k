@@ -56,13 +56,6 @@ export async function createInternalMeeting(_previous: string | null, form: Form
     invitees,
   });
   if (error || !id) return "No se pudo crear la reunión. Comprueba que los invitados sigan activos.";
-  after(async () => {
-    await sendWorkPush([...new Set(invitees.filter((invitee) => invitee !== session.userId))], {
-      body: "Te invitaron a una reunión interna en O R-K.",
-      href: meetingsPath + "/" + id,
-      tag: "meeting:" + id,
-    });
-  });
   revalidatePath(meetingsPath);
   revalidatePath("/work/calendar");
   if (!scheduled) {
@@ -70,7 +63,18 @@ export async function createInternalMeeting(_previous: string | null, form: Form
     command.set("command", "start");
     return changeMeeting(id, command);
   }
+  sendInternalMeetingPush(id, invitees.filter((invitee) => invitee !== session.userId));
   redirect(meetingsPath + "/" + id);
+}
+
+function sendInternalMeetingPush(id: string, invitees: string[]) {
+  after(async () => {
+    await sendWorkPush([...new Set(invitees)], {
+      body: "Te invitaron a una reunión interna en O R-K.",
+      href: meetingsPath + "/" + id,
+      tag: "meeting:" + id,
+    });
+  });
 }
 
 async function saveMeeting(form: FormData, startNow: boolean): Promise<string | null> {
@@ -157,10 +161,11 @@ export async function changeMeeting(id: string, form: FormData): Promise<never> 
     redirect(path + "?error=1");
   }
 
-  const { data: meeting } = (command === "start" || command === "end") && videoRoomConfig()
-    ? await session.supabase.from("work_meetings").select("internal_video,started_at,project_id,created_by")
+  const { data: meeting, error: lookupError } = command === "start" || command === "end"
+    ? await session.supabase.from("work_meetings").select("internal_video,started_at,project_id,created_by,invited_staff,invitations_pending")
       .eq("id", id).is("ended_at", null).maybeSingle()
-    : { data: null };
+    : { data: null, error: null };
+  if (lookupError) redirect(path + "?error=1");
   if (meeting && !meeting.project_id && meeting.created_by !== session.userId) redirect(path + "?error=1");
   if (command === "start" && meeting?.internal_video && !meeting.started_at) {
     try { await openVideoRoom(id); } catch { redirect(path + "?error=video"); }
@@ -174,6 +179,7 @@ export async function changeMeeting(id: string, form: FormData): Promise<never> 
   revalidatePath("/work/calendar");
   revalidatePath(path);
   if (!error && command === "start" && meeting?.internal_video) {
+    if (meeting.invitations_pending) sendInternalMeetingPush(id, meeting.invited_staff ?? []);
     revalidatePath("/work/portal/reuniones");
   }
   if (!error && command === "end") {
