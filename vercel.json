@@ -1,0 +1,5 @@
+{
+  "crons": [
+    { "path": "/api/work/push/deadlines", "schedule": "0 13 * * *" }
+  ]
+}

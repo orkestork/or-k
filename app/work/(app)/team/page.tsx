@@ -9,7 +9,8 @@ import { PersonAvatar } from "@/components/work/shared/people";
 import { Card } from "@/components/work/ui/card";
 import { Button } from "@/components/work/ui/button";
 import { UserPlus } from "lucide-react";
-import { isHr } from "@/lib/work/people";
+import { isHr, managesOperation } from "@/lib/work/people";
+import { WeeklyLoad } from "./weekly-load";
 import { RemoveMemberButton } from "@/components/work/settings/team-admin";
 
 export const metadata: Metadata = { title: "Team · O R-K WORK" };
@@ -20,8 +21,8 @@ const LOAD: Record<string, { label: string; className: string }> = {
   high: { label: "Alta", className: "bg-primary/10 text-primary" },
 };
 
-export default async function TeamPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const { view } = await searchParams;
+export default async function TeamPage({ searchParams }: { searchParams: Promise<{ view?: string; week?: string }> }) {
+  const { view, week } = await searchParams;
   const [workload, me, users] = await Promise.all([getWorkload(), getMe(), getUsers()]);
   const canManage = supabaseConfigured && isAdmin(me);
   const canCreatePeople = supabaseConfigured && (isAdmin(me) || isHr(me));
@@ -42,16 +43,17 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
           ) : null
         }
       >
-        <div className="inline-flex rounded-md border border-border p-0.5 text-sm">
+        <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-sm">
           {[
             { id: "list", label: "Lista y carga" },
             { id: "org", label: "Organigrama" },
+            { id: "week", label: "Carga semanal" },
           ].map((t) => (
             <Link
               key={t.id}
-              href={t.id === "list" ? "/work/team" : "/work/team?view=org"}
+              href={t.id === "list" ? "/work/team" : `/work/team?view=${t.id}`}
               className={`rounded px-3 py-1 ${
-                (view === "org") === (t.id === "org") ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground"
+                (view === "org" || view === "week" ? view : "list") === t.id ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground"
               }`}
             >
               {t.label}
@@ -59,7 +61,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
           ))}
         </div>
       </PageHeader>
-      {view === "org" ? (
+      {view === "week" ? <WeeklyLoad users={users} week={week} canAssign={managesOperation(me)} /> : view === "org" ? (
         <OrgChart users={users} />
       ) : (
       <Card className="gap-0 py-0">

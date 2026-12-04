@@ -113,6 +113,7 @@ function revalidateRequest(id: string) {
   revalidatePath("/work/workflow");
   revalidatePath("/work/home");
   revalidatePath("/work/approvals");
+  revalidatePath("/work/team");
   revalidatePath("/work/inbox");
 }
 
@@ -136,8 +137,12 @@ export async function decideApprovalAction(
   id: string,
   decision: "approved" | "changes_requested",
   note: string,
+  reviewedVersionId?: string | null,
+  reviewedStage?: WorkflowState,
 ) {
-  await decideApproval(id, decision, note);
+  if (decision !== "approved" && decision !== "changes_requested") throw new Error("Decisión inválida.");
+  if (decision === "changes_requested" && !note.trim()) throw new Error("Escribe qué debe cambiar.");
+  await decideApproval(id, decision, note.trim(), reviewedVersionId, reviewedStage);
   revalidateRequest(id);
 }
 

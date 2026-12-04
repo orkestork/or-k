@@ -18,6 +18,12 @@ import styles from "./meeting-room.module.css";
 
 export const maxDuration = 120;
 
+function projectsForCommitments(db: NonNullable<Awaited<ReturnType<typeof meetingSession>>>["supabase"], projectId: string | null) {
+  const query = db.from("projects").select("id,name,clients!inner(active)")
+    .eq("status", "active").eq("clients.active", true).order("name");
+  return projectId ? query.eq("id", projectId) : query;
+}
+
 export default async function MeetingPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string }>;
@@ -43,6 +49,18 @@ export default async function MeetingPage({ params, searchParams }: {
       .select("title,summary,responsibilities,team_responsibilities,joint_responsibilities,reference_urls").eq("meeting_id", id).maybeSingle() : null,
   ]);
   const documents = readMeetingDocuments(recording?.documents);
+  const history = session.supabase.from("work_meetings").select("id,title")
+    .lt("ended_at", meeting.started_at ?? meeting.scheduled_at).order("ended_at", { ascending: false }).limit(1);
+  const { data: previous } = await (meeting.project_id
+    ? history.eq("project_id", meeting.project_id)
+    : history.is("project_id", null).eq("created_by", meeting.created_by)).maybeSingle();
+  const previousTasks = previous ? await session.supabase.from("requests").select("id,title")
+    .eq("source_meeting_id", previous.id).not("state", "in", "(completed,published,archived)") : null;
+  const [linkedTasks, taskProjects, staff] = await Promise.all([
+    documents ? session.supabase.from("requests").select("id,state,source_commitment_key").eq("source_meeting_id", id) : null,
+    documents && canManage && meeting.ended_at ? projectsForCommitments(session.supabase, meeting.project_id) : null,
+    documents && canManage && meeting.ended_at ? session.supabase.from("profiles").select("id,name").eq("active", true).neq("role", "client").order("name") : null,
+  ]);
   const suggested = (side: MeetingCommitment["parte"]) => documents && "version" in documents
     ? documents.compromisos.filter((item) => item.parte === side && item.estado !== "completado")
       .map((item) => `${item.responsable} | ${item.acuerdo} · ${item.fecha}`.replace(/\s+/g, " ").slice(0, 500)).slice(0, 20)
@@ -121,9 +139,18 @@ export default async function MeetingPage({ params, searchParams }: {
               canCapture={!recording || recording.consent_by === session.userId} />
           )}
           {canManage && recordingError && <p role="alert" className="text-sm text-destructive">El servicio de grabación no está disponible.</p>}
+          {previous && !!previousTasks?.data?.length && <section className="space-y-2 rounded-lg border border-border bg-card p-4">
+            <h2 className="font-semibold">Pendientes de la reunión anterior</h2>
+            <Link href={`/work/meetings/${previous.id}`} className="text-sm text-primary hover:underline">{previous.title}</Link>
+            <ul className="space-y-1 text-sm">
+              {previousTasks.data.map((task) => <li key={task.id}><Link href={`/work/requests/${task.id}`} className="hover:underline">{task.title}</Link></li>)}
+            </ul>
+          </section>}
           {documents && <MeetingReport id={id} title={meeting.title} date={meeting.started_at ?? meeting.scheduled_at}
             client={project?.clients?.name ?? ""} project={project?.name ?? ""} documents={documents}
-            canManage={canManage} hasTranscript={Boolean(recording?.transcript)} />}
+            canManage={canManage} hasTranscript={Boolean(recording?.transcript)}
+            linkedTasks={linkedTasks?.data ?? []} taskProjects={taskProjects?.data ?? []}
+            staff={staff?.data ?? []} projectId={meeting.project_id ?? undefined} />}
           {session.canDelete && meeting.ended_at && project?.clients && !publication?.error && (
             <PublicationForm kind="meeting" id={id} defaultTitle={meeting.title} client={project.clients.name}
               suggestedResponsibilities={suggested("cliente")} suggestedTeam={suggested("ork")} suggestedJoint={suggested("conjunto")}

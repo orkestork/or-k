@@ -1,3 +1,4 @@
+import { meetingCommitmentKey } from "@/lib/work/meeting-commitments";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Video } from "lucide-react";
@@ -68,11 +69,14 @@ export default async function MeetingsPage({ searchParams }: {
   const sourceMeeting = source?.data?.work_meetings as unknown as { title: string; project_id: string } | undefined;
   const sourceDocuments = readMeetingDocuments(source?.data?.documents);
   const sourceProject = activeProjects.find((project) => project.id === sourceMeeting?.project_id);
+  const completedCommitments = followupId ? await supabase.from("requests").select("source_commitment_key")
+    .eq("source_meeting_id", followupId).in("state", ["completed", "published", "archived"]) : null;
+  const completedKeys = new Set((completedCommitments?.data ?? []).map((task) => task.source_commitment_key));
   const followup = sourceProject && sourceDocuments && followupId && sourceMeeting ? {
     id: followupId,
     project: sourceProject,
     title: sourceMeeting.title,
-    agenda: meetingFollowupAgenda(sourceDocuments),
+    agenda: meetingFollowupAgenda(sourceDocuments, (item) => !completedKeys.has(meetingCommitmentKey(item))),
   } : null;
   const continuityProjects = continuityId ? activeProjects.filter((project) => project.clients.id === continuityId) : [];
   const continuity = !followup && continuityProjects.length && continuityTasks && !continuityTasks.error ? {

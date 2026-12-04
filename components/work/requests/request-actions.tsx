@@ -68,8 +68,8 @@ export function RequestActions({
         </span>
       ) : isReview ? (
         <>
-          <ApproveButton id={request.id} pending={pending} start={start} />
-          <RequestChangesButton id={request.id} pending={pending} start={start} />
+          <ApproveButton id={request.id} versionId={request.versions.at(-1)?.id ?? null} stage={request.state} pending={pending} start={start} />
+          <RequestChangesButton id={request.id} versionId={request.versions.at(-1)?.id ?? null} stage={request.state} pending={pending} start={start} />
         </>
       ) : next ? (
         <Button
@@ -148,7 +148,7 @@ export function RequestActions({
 
 type Runner = (fn: () => Promise<void>) => void;
 
-function ApproveButton({ id, pending, start }: { id: string; pending: boolean; start: Runner }) {
+function ApproveButton({ id, versionId, stage, pending, start }: { id: string; versionId: string | null; stage: Request["state"]; pending: boolean; start: Runner }) {
   const [note, setNote] = useState("");
   return (
     <Dialog>
@@ -178,7 +178,7 @@ function ApproveButton({ id, pending, start }: { id: string; pending: boolean; s
               disabled={pending}
               onClick={() =>
                 start(async () => {
-                  await decideApprovalAction(id, "approved", note || "Aprobado.");
+                  await decideApprovalAction(id, "approved", note || "Aprobado.", versionId, stage);
                   toast.success("Aprobado");
                 })
               }
@@ -192,7 +192,7 @@ function ApproveButton({ id, pending, start }: { id: string; pending: boolean; s
   );
 }
 
-function RequestChangesButton({ id, pending, start }: { id: string; pending: boolean; start: Runner }) {
+function RequestChangesButton({ id, versionId, stage, pending, start }: { id: string; versionId: string | null; stage: Request["state"]; pending: boolean; start: Runner }) {
   const [note, setNote] = useState("");
   return (
     <Dialog>
@@ -223,7 +223,7 @@ function RequestChangesButton({ id, pending, start }: { id: string; pending: boo
               disabled={pending || !note.trim()}
               onClick={() =>
                 start(async () => {
-                  await decideApprovalAction(id, "changes_requested", note);
+                  await decideApprovalAction(id, "changes_requested", note, versionId, stage);
                   toast("Cambios solicitados", { description: "Vuelve a la etapa anterior." });
                 })
               }

@@ -105,7 +105,7 @@ export function WorkTopbar({
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <Link href="/work/install">Instalar O R-K</Link>
+              <Link href="/work/install">Instalar O R-K y configurar avisos</Link>
             </DropdownMenuItem>
             <form action={signOut}>
               <DropdownMenuItem asChild>

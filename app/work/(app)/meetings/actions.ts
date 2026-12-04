@@ -8,6 +8,9 @@ import { revalidatePath } from "next/cache";
 import { adminConfigured, createAdminClient } from "@/lib/work/supabase/admin";
 import { maxMeetingAudioSegments, meetingAudioBucket, meetingAudioPath } from "@/lib/work/meeting-audio";
 import { meetingSession, meetingsPath } from "@/lib/work/meetings";
+import { createRequest } from "@/lib/work/data";
+import { meetingReportDetails, readMeetingDocuments } from "@/lib/work/meeting-documents";
+import { meetingCommitmentKey } from "@/lib/work/meeting-commitments";
 import { meetingKinds, parseMeetingParticipants } from "@/lib/work/meeting-participants";
 
 function field(form: FormData, name: string) {
@@ -73,6 +76,7 @@ function sendInternalMeetingPush(id: string, invitees: string[]) {
       body: "Te invitaron a una reunión interna en O R-K.",
       href: meetingsPath + "/" + id,
       tag: "meeting:" + id,
+      kind: "meeting",
     });
   });
 }
@@ -232,4 +236,57 @@ export async function retryVideoRoomClose(id: string) {
     .eq("internal_video", true).not("ended_at", "is", null).maybeSingle();
   if (!data) redirect(path);
   redirect(await closeVideoRoom(id) ? path : path + "?error=video-close");
+}
+
+export async function createCommitmentTask(id: string, key: string, _previous: string | null, form: FormData): Promise<string | null> {
+  const session = await meetingSession(true);
+  if (!session || !/^[0-9a-f-]{36}$/i.test(id) || !/^[0-9a-f]{64}$/.test(key)) {
+    return "El acta no está disponible.";
+  }
+
+  const projectId = field(form, "project");
+  const assignee = field(form, "assignee");
+  const due = field(form, "due");
+  const date = new Date(due + "T17:00:00-05:00");
+  const calendarDate = new Intl.DateTimeFormat("en-CA", {timeZone: "America/Bogota"});
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || !Number.isFinite(+date) ||
+    calendarDate.format(date) !== due) {
+    return "Indica una fecha de entrega válida.";
+  }
+
+  const db = session.supabase;
+  const [{ data: meeting }, { data: recording }, { data: project }, { data: person }] = await Promise.all([
+    db.from("work_meetings").select("project_id,created_by,ended_at").eq("id", id).maybeSingle(),
+    db.from("work_meeting_recordings").select("documents").eq("meeting_id", id).maybeSingle(),
+    db.from("projects").select("id,clients!inner(active)").eq("id", projectId).eq("status", "active").eq("clients.active", true).maybeSingle(),
+    db.from("profiles").select("id").eq("id", assignee).eq("active", true).neq("role", "client").maybeSingle(),
+  ]);
+  if (!meeting?.ended_at || (meeting.project_id ? projectId !== meeting.project_id : meeting.created_by !== session.userId)) {
+    return "La reunión o el proyecto no están disponibles.";
+  }
+  const documents = readMeetingDocuments(recording?.documents);
+  const item = documents && meetingReportDetails(documents).compromisos.find((commitment) =>
+    commitment.estado !== "completado" && meetingCommitmentKey(commitment) === key);
+  if (!item || !project || !person) return "Comprueba el compromiso, el proyecto y el responsable.";
+
+  const existing = async () => (await db.from("requests").select("id")
+    .eq("source_meeting_id", id).eq("source_commitment_key", key).maybeSingle()).data?.id;
+  let requestId = await existing();
+  if (!requestId) {
+    try {
+      requestId = await createRequest({
+        projectId, title: item.acuerdo.slice(0, 200), objective: item.acuerdo,
+        assigneeId: assignee, deadline: due, startOn: [due, calendarDate.format(new Date())].sort()[0], sourceMeeting: { id, commitmentKey: key },
+        campaign: "", audience: "", mainMessage: "", cta: "", deliverables: "", formats: "", channels: "",
+        references: "", priority: "medium", collaboratorIds: [], roundsIncluded: 2, observations: "",
+      });
+    } catch {
+      requestId = await existing();
+      if (!requestId) return "No se pudo crear la tarea. Inténtalo de nuevo.";
+    }
+  }
+
+  revalidatePath(meetingsPath + "/" + id);
+  for (const path of ["/work/home", "/work/requests", "/work/workflow", "/work/calendar", "/work/team"]) revalidatePath(path);
+  return null;
 }

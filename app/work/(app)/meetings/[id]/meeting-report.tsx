@@ -7,6 +7,8 @@ import {
   meetingReportDetails, meetingSides, meetingSideLabels, undefinedMeetingDetail,
   type MeetingCommitment, type MeetingDocuments, type SonarMeetingDocuments,
 } from "@/lib/work/meeting-documents";
+import { CommitmentTask } from "./commitment-task";
+import { meetingCommitmentKey } from "@/lib/work/meeting-commitments";
 import { ReportRefresh } from "./report-refresh";
 
 const states = { pendiente: "Pendiente", en_curso: "En curso", completado: "Completado" };
@@ -21,7 +23,7 @@ function ListedSection({ title, entries }: { title: string; entries: string[] })
   </section>;
 }
 
-function CommitmentRow({ item }: { item: MeetingCommitment }) {
+function CommitmentRow({ item, children }: { item: MeetingCommitment; children?: React.ReactNode }) {
   return <li className="space-y-2 py-3">
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <p className="min-w-0 break-words text-sm font-semibold">{item.acuerdo}</p>
@@ -35,15 +37,21 @@ function CommitmentRow({ item }: { item: MeetingCommitment }) {
       <summary className="cursor-pointer text-[#4B1F8C]">Ver cita de la reunión</summary>
       <blockquote className="mt-2 break-words border-l border-[#4B1F8C]/35 pl-3">{item.evidencia}</blockquote>
     </details>}
+    {children}
   </li>;
 }
 
-export function MeetingReport({ id, title, date, client, project, documents, canManage, hasTranscript }: {
+export function MeetingReport({ id, title, date, client, project, documents, canManage, hasTranscript, linkedTasks, taskProjects, staff, projectId }: {
   id: string; title: string; date: string; client: string; project: string;
   documents: MeetingDocuments | SonarMeetingDocuments; canManage: boolean; hasTranscript: boolean;
+  linkedTasks: { id: string; state: string; source_commitment_key: string }[];
+  taskProjects: { id: string; name: string }[];
+  staff: { id: string; name: string }[];
+  projectId?: string;
 }) {
   const report = meetingReportDetails(documents);
-  const open = report.compromisos.filter((item) => item.estado !== "completado");
+  const taskFor = (item: MeetingCommitment) => linkedTasks.find((task) => task.source_commitment_key === meetingCommitmentKey(item));
+  const open = report.compromisos.filter((item) => item.estado !== "completado" && !["completed", "published", "archived"].includes(taskFor(item)?.state ?? ""));
   const hasFollowup = open.length > 0 || report.agendaProxima.length > 0;
   return <article aria-label="Informe ejecutivo del módulo Horas de implementación" className="overflow-hidden rounded-lg border border-[#4B1F8C]/25 bg-[#F3EFF8] text-[#0B0710]">
     <header className="space-y-5 border-b border-[#4B1F8C]/20 px-5 py-6 sm:px-8 sm:py-8">
@@ -71,7 +79,13 @@ export function MeetingReport({ id, title, date, client, project, documents, can
             return <section key={side} className="space-y-1 rounded-md border border-[#4B1F8C]/20 px-4 py-3">
               <h4 className={label + " text-[#4B1F8C]"}>{side === "cliente" && client ? `Cliente · ${client}` : meetingSideLabels[side]}</h4>
               {items.length
-                ? <ul className="divide-y divide-[#4B1F8C]/15">{items.map((item, i) => <CommitmentRow key={i} item={item} />)}</ul>
+                ? <ul className="divide-y divide-[#4B1F8C]/15">{items.map((item, i) => <CommitmentRow key={i} item={item}>
+                  {taskFor(item) ? <Link href={`/work/requests/${taskFor(item)!.id}`} className="text-sm text-[#4B1F8C] underline">{["completed", "published"].includes(taskFor(item)!.state) ? "Tarea completada" : "Ver tarea vinculada"}</Link>
+                    : item.estado !== "completado" && taskProjects.length > 0 && <CommitmentTask meetingId={id}
+                      commitmentKey={meetingCommitmentKey(item)} projects={taskProjects} staff={staff} defaultProject={projectId}
+                      assignee={staff.find((person) => person.name.toLowerCase() === item.responsable?.trim().toLowerCase())?.id}
+                      due={/^\d{4}-\d{2}-\d{2}$/.test(item.fecha ?? "") ? item.fecha : undefined} />}
+                </CommitmentRow>)}</ul>
                 : <p className="py-2 text-sm">Sin compromisos identificados.</p>}
             </section>;
           })}

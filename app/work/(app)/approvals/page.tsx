@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ReviewDecision } from "./review-decision";
+import { getReviewFileUrls } from "@/lib/work/data";
 import { CheckCircle2 } from "lucide-react";
 import {
   getClients,
@@ -31,6 +34,8 @@ export default async function ApprovalsPage() {
   const forMe = inReview.filter((r) => mustApprove(r, me, subOf));
   const others = inReview.filter((r) => !mustApprove(r, me, subOf));
 
+  const files = await getReviewFileUrls(forMe.flatMap((request) => request.versions.at(-1)?.id ?? []));
+
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
@@ -50,7 +55,23 @@ export default async function ApprovalsPage() {
             </CardHeader>
             <CardContent className="p-0">
               {forMe.length ? (
-                <RequestList requests={forMe} clients={clients} users={users} />
+                <ul className="divide-y divide-border">
+                  {forMe.map((request) => {
+                    const version = request.versions.at(-1);
+                    const url = version && (files.get(version.id) ?? version.fileUrl);
+                    return <li key={request.id} className="space-y-3 p-4">
+                      <Link className="font-medium hover:underline" href={`/work/requests/${request.id}`}>{request.title}</Link>
+                      <div className="space-y-1 text-sm text-muted-foreground">
+                        {version ? <>
+                          <p>{version.label} · {version.fileName}</p>
+                          {version.note && <p className="whitespace-pre-wrap">{version.note}</p>}
+                          {url && <a className="inline-block text-primary underline" href={url} target="_blank" rel="noreferrer">Abrir archivo</a>}
+                        </> : <p>Sin archivo adjunto. Abre la solicitud para revisar el contenido.</p>}
+                      </div>
+                      <ReviewDecision key={request.state + (version?.id ?? "")} id={request.id} versionId={version?.id ?? null} stage={request.state} />
+                    </li>;
+                  })}
+                </ul>
               ) : (
                 <p className="p-4 text-sm text-muted-foreground">
                   Nada requiere tu aprobación.

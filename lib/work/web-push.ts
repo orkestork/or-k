@@ -33,7 +33,13 @@ export function readPushSubscription(value: unknown): PushSubscription | null {
 }
 
 type Admin = ReturnType<typeof createAdminClient>;
-type PushNotice = { body: string; href: string; tag: string };
+type PushNotice = { body: string; href: string; tag: string; kind?: "assignment" | "meeting" | "deadline" };
+
+const preferenceColumns = {
+  assignment: "notify_assignments",
+  meeting: "notify_meetings",
+  deadline: "notify_deadlines",
+} as const;
 
 async function readKeys(db: Admin) {
   const result = await db.from("work_push_keys").select("public_key,private_key").eq("id", true).maybeSingle();
@@ -57,6 +63,7 @@ export async function sendWorkPush(userIds: string[], notice: PushNotice, endpoi
   try {
     const db = createAdminClient();
     let query = db.from("work_push_subscriptions").select("endpoint,p256dh,auth_secret,user_id").in("user_id", userIds);
+    if (notice.kind) query = query.eq(preferenceColumns[notice.kind], true);
     if (endpoint) query = query.eq("endpoint", endpoint);
     const { data, error } = await query;
     if (error) throw error;

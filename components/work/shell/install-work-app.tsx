@@ -4,6 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/work/ui/button";
 
+type PushPreferences = { assignments: boolean; meetings: boolean; deadlines: boolean };
+type PushStatus = { enabled: boolean; preferences?: PushPreferences };
+const preferenceLabels = { assignments: "Tareas asignadas", meetings: "Invitaciones a reuniones", deadlines: "Entregas próximas" } as const;
+
 type InstallPrompt = Event & { prompt(): Promise<unknown> };
 
 async function pushRequest(body: object) {
@@ -22,6 +26,21 @@ export function InstallWorkApp({ canEnablePush }: { canEnablePush: boolean }) {
   const [installed, setInstalled] = useState(false);
   const [testing, setTesting] = useState(false);
   const [message, setMessage] = useState("");
+  const [status, setStatus] = useState<PushStatus | null>(null);
+  const [saving, setSaving] = useState(false);
+  const preferences = status?.preferences;
+
+  useEffect(() => {
+    if (canEnablePush) {
+      let mounted = true;
+      void pushRequest({ action: "status" }).then((result) => {
+        if (mounted) setStatus(result);
+      }).catch(() => {
+        if (mounted) setMessage("No se pudo consultar el estado de los avisos.");
+      });
+      return () => { mounted = false; };
+    }
+  }, [canEnablePush]);
 
   useEffect(() => {
     const display = window.matchMedia("(display-mode: standalone)");
@@ -68,12 +87,26 @@ export function InstallWorkApp({ canEnablePush }: { canEnablePush: boolean }) {
       const subscription = await registration.pushManager.getSubscription() ??
         await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });
       await pushRequest({ action: "subscribe", subscription: subscription.toJSON() });
+      setStatus(await pushRequest({ action: "status" }));
       await pushRequest({ action: "test", endpoint: subscription.endpoint });
       setMessage("Avisos activados. El servicio push aceptó la notificación de prueba.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No pudimos enviar el aviso de prueba.");
     } finally {
       setTesting(false);
+    }
+  }
+
+  async function updatePreferences(preferences?: PushPreferences) {
+    setSaving(true);
+    setMessage("");
+    try {
+      setStatus(await pushRequest(preferences ? { action: "preferences", preferences } : { action: "disable" }));
+      setMessage(preferences ? "Preferencias guardadas." : "Avisos desactivados en este dispositivo.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "No se pudieron guardar los avisos.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -90,16 +123,29 @@ export function InstallWorkApp({ canEnablePush }: { canEnablePush: boolean }) {
         </ul>
       </>}
       <div className="grid gap-2 border-t border-border pt-4">
+        {canEnablePush && status && <p className="text-sm font-medium">{status.enabled ? "Avisos activos en este dispositivo" : "Avisos desactivados en este dispositivo"}</p>}
+        {status?.enabled && preferences && <fieldset disabled={saving || testing} className="grid gap-2">
+          <legend className="mb-2 text-sm font-medium">Avisos que quieres recibir</legend>
+          {(Object.keys(preferenceLabels) as (keyof PushPreferences)[]).map((name) => (
+            <label key={name} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={preferences[name]} onChange={(event) =>
+                void updatePreferences({ ...preferences, [name]: event.target.checked })} />
+              {preferenceLabels[name]}
+            </label>
+          ))}
+        </fieldset>}
         {canEnablePush ? (
-          <Button variant="outline" disabled={testing} className="justify-self-start" onClick={testNotification}>
-            {testing ? "Enviando prueba…" : "Activar y probar avisos push"}
+          <Button variant="outline" disabled={testing || saving} className="justify-self-start" onClick={testNotification}>
+            {testing ? "Enviando prueba…" : status?.enabled ? "Enviar prueba" : "Activar y probar avisos push"}
           </Button>
         ) : (
           <Button asChild variant="outline" className="justify-self-start">
             <Link href="/work/login?redirect=/work/install">Entrar para activar avisos</Link>
           </Button>
         )}
-        <p className="text-sm text-muted-foreground">Recibe avisos de tareas asignadas e invitaciones a reuniones internas en este dispositivo.</p>
+        {status?.enabled && <Button variant="ghost" size="sm" disabled={saving || testing} className="justify-self-start" onClick={() => void updatePreferences()}>
+          Desactivar avisos en este dispositivo
+        </Button>}
         {message && <p role="status" className="text-sm">{message}</p>}
       </div>
     </div>

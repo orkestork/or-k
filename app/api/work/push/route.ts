@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   if (!adminConfigured) return response({ error: "El envío push aún no está disponible." }, 503);
 
   try {
-    const { action, subscription, endpoint } = await request.json();
+    const { action, subscription, endpoint, preferences } = await request.json();
     const db = createAdminClient();
 
     if (action === "key") {
@@ -38,6 +38,37 @@ export async function POST(request: Request) {
         httpOnly: true, secure: new URL(request.url).protocol === "https:", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365,
       });
       return response({ ok: true });
+    }
+
+    if (action === "status" || action === "preferences" || action === "disable") {
+      const jar = await cookies();
+      const registered = jar.get(pushDeviceCookie)?.value;
+      if (!pushEndpoint(registered)) {
+        return action === "status" ? response({ enabled: false }) : response({ error: "Activa los avisos en este dispositivo." }, 409);
+      }
+      const device = () => db.from("work_push_subscriptions");
+      if (action === "disable") {
+        const { error } = await device().delete().eq("endpoint", registered).eq("user_id", user.id);
+        if (error) throw error;
+        jar.delete(pushDeviceCookie);
+        return response({ enabled: false });
+      }
+      if (action === "preferences") {
+        if (!preferences || typeof preferences.assignments !== "boolean" ||
+          typeof preferences.meetings !== "boolean" || typeof preferences.deadlines !== "boolean") {
+          return response({ error: "Preferencias inválidas." }, 400);
+        }
+        const { error } = await device().update({
+          notify_assignments: preferences.assignments, notify_meetings: preferences.meetings, notify_deadlines: preferences.deadlines,
+        }).eq("endpoint", registered).eq("user_id", user.id);
+        if (error) throw error;
+      }
+      const { data, error } = await device().select("notify_assignments,notify_meetings,notify_deadlines")
+        .eq("endpoint", registered).eq("user_id", user.id).maybeSingle();
+      if (error) throw error;
+      return response(data ? { enabled: true, preferences: {
+        assignments: data.notify_assignments, meetings: data.notify_meetings, deadlines: data.notify_deadlines,
+      } } : { enabled: false });
     }
 
     if (action === "test" && pushEndpoint(endpoint)) {

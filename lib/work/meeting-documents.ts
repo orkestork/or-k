@@ -70,9 +70,9 @@ export function meetingReportDetails(documents: MeetingDocuments | SonarMeetingD
   };
 }
 
-export function meetingFollowupAgenda(documents: MeetingDocuments | SonarMeetingDocuments) {
+export function meetingFollowupAgenda(documents: MeetingDocuments | SonarMeetingDocuments, include = (_item: MeetingCommitment) => true) {
   const { compromisos, agendaProxima } = meetingReportDetails(documents);
-  const tasks = compromisos.filter(({ estado }) => estado !== "completado").map((item) =>
+  const tasks = compromisos.filter((item) => item.estado !== "completado" && include(item)).map((item) =>
     `• ${item.acuerdo} | ${meetingSideLabels[item.parte]} | Responsable: ${item.responsable || undefinedMeetingDetail} | Fecha: ${item.fecha || undefinedMeetingDetail}`,
   );
   const lines = [

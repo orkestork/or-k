@@ -190,7 +190,8 @@ function toRequest(r: Row): Request {
       drafts: [],
       ...(r.copy ?? {}),
     },
-    versions: ((r.request_versions as Row[]) ?? []).sort(byDate("uploaded_at")).map((v) => ({
+    sourceMeetingId: r.source_meeting_id ?? undefined,
+    versions: ((r.request_versions as Row[]) ?? []).sort((a, b) => byDate("uploaded_at")(a, b) || a.id.localeCompare(b.id)).map((v) => ({
       id: v.id,
       label: v.label,
       fileName: v.file_name,
@@ -230,6 +231,7 @@ function toRequest(r: Row): Request {
     approvals: ((r.request_approvals as Row[]) ?? []).sort(byDate("at")).map((a) => ({
       id: a.id,
       stage: a.stage,
+      versionId: a.version_id ?? undefined,
       decision: a.decision,
       byId: a.by_id ?? "",
       at: a.at,
@@ -394,6 +396,21 @@ export async function getRequests(): Promise<Request[]> {
   return check(
     await supabase.from("requests").select(REQUEST_SELECT).order("created_at", { ascending: false }),
   ).map(toRequest);
+}
+
+export async function getReviewFileUrls(versionIds: string[]) {
+  if (!supabaseConfigured || !versionIds.length) return new Map<string, string>();
+  const supabase = await sb();
+  const { data } = await supabase.from("request_versions").select("id,storage_path").in("id", versionIds);
+  const files = (data ?? []).filter((version) => version.storage_path);
+  if (!files.length) return new Map<string, string>();
+  const { data: signed } = await supabase.storage.from(BUCKET)
+    .createSignedUrls([...new Set(files.map((version) => version.storage_path))], SIGNED_URL_TTL);
+  const byPath = new Map((signed ?? []).map((file) => [file.path, file.signedUrl]));
+  return new Map<string, string>(files.flatMap((file) => {
+    const url = byPath.get(file.storage_path);
+    return url ? [[file.id, url]] : [];
+  }));
 }
 
 export async function getRequest(id: string): Promise<Request | null> {
@@ -708,6 +725,7 @@ async function notify(
         body: "Tienes una tarea nueva en O R-K.",
         href,
         tag: "assignment:" + href,
+        kind: "assignment",
       });
     });
   }
@@ -840,34 +858,35 @@ export async function decideApproval(
   requestId: string,
   decision: "approved" | "changes_requested",
   note: string,
+  reviewedVersionId?: string | null,
+  reviewedStage?: WorkflowState,
 ) {
   if (!supabaseConfigured) return mock.decideApproval(requestId, decision, note);
   const me = await requireMe();
   const supabase = await sb();
   const row = await loadRequestRow(supabase, requestId);
+  const request = toRequest(row);
   const stage = row.state as WorkflowState;
+  if (reviewedStage !== undefined && reviewedStage !== stage) {
+    throw new Error("La etapa de revisión cambió. Abre la solicitud y vuelve a revisarla.");
+  }
   if (!REVIEW.includes(stage)) throw new Error("La solicitud no está en revisión");
-  if (!canApprove(toRequest(row), me, await substituteOf(supabase, row.approver_id))) {
+  if (!canApprove(request, me, await substituteOf(supabase, row.approver_id))) {
     const approver = row.approver_id ? await getUser(row.approver_id) : null;
     throw new Error(`Solo ${approver?.name ?? "la persona asignada"} (o quien la reemplace) puede aprobar esta etapa`);
   }
 
-  check(
-    await supabase
-      .from("request_approvals")
-      .insert({ request_id: requestId, stage, decision, by_id: me.id, note }),
-  );
+  check(await supabase.rpc("work_record_version_review", {
+    target_request: requestId,
+    expected_stage: stage,
+    review_decision: decision,
+    review_note: note,
+    expected_version: reviewedVersionId ?? null,
+    require_version_match: reviewedVersionId !== undefined,
+  }));
 
   const target =
     decision === "approved" ? nextState(stage) : stage === "copy_review" ? "design" : "adjustments";
-  if (target) {
-    check(
-      await supabase
-        .from("requests")
-        .update({ state: target, updated_at: new Date().toISOString() })
-        .eq("id", requestId),
-    );
-  }
   await logActivity(
     supabase,
     requestId,
@@ -1364,6 +1383,7 @@ export type NewRequestInput = {
   startOn?: string;
   dependsOn?: string[];
   approverId?: string | null;
+  sourceMeeting?: { id: string; commitmentKey: string };
 };
 
 export async function createRequest(input: NewRequestInput): Promise<string> {
@@ -1391,7 +1411,7 @@ export async function createRequest(input: NewRequestInput): Promise<string> {
         formats: split(input.formats),
         channels: split(input.channels),
         refs: input.references,
-        deadline: new Date(input.deadline ? `${input.deadline}T17:00:00` : Date.now() + 7 * 86_400_000).toISOString(),
+        deadline: new Date(input.deadline ? `${input.deadline}T17:00:00${input.sourceMeeting ? "-05:00" : ""}` : Date.now() + 7 * 86_400_000).toISOString(),
         priority: input.priority,
         assignee_id: input.assigneeId,
         collaborator_ids: input.collaboratorIds.filter((id) => id !== input.assigneeId),
@@ -1401,6 +1421,7 @@ export async function createRequest(input: NewRequestInput): Promise<string> {
         created_by: me.id,
         rounds_included: input.roundsIncluded,
         observations: input.observations,
+        ...(input.sourceMeeting ? {source_meeting_id: input.sourceMeeting.id, source_commitment_key: input.sourceMeeting.commitmentKey} : {}),
         copy: { concept: "", headline: "", subheadline: "", caption: "", cta: input.cta, visualIdeas: "", notes: "", drafts: [] },
       })
       .select("id")

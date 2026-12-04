@@ -284,6 +284,7 @@ export interface Comment {
 
 export interface ApprovalRecord {
   id: string;
+  versionId?: string;
   stage: Extract<
     WorkflowState,
     "copy_review" | "creative_review" | "account_review" | "client_review"
@@ -393,6 +394,7 @@ export interface Request {
   observations: string;
   copy: CopyDraft;
   versions: FileVersion[];
+  sourceMeetingId?: string;
   markers: DesignMarker[];
   comments: Comment[];
   approvals: ApprovalRecord[];

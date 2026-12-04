@@ -18,6 +18,8 @@ import {
   CardTitle,
 } from "@/components/work/ui/card";
 
+import { MyDay } from "./my-day";
+
 export const metadata: Metadata = { title: "Home · O R-K WORK" };
 
 export default async function HomePage() {
@@ -71,6 +73,8 @@ export default async function HomePage() {
           </Link>
         </div>
       ))}
+
+      {me && <MyDay user={me} users={users} />}
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <MetricCard label="Proyectos activos" value={dash.counts.activeProjects} href="/work/projects" />

@@ -214,6 +214,9 @@ export default async function RequestDetailPage({
         </CardContent>
       </Card>
 
+      {request.sourceMeetingId && <div className="mb-4 text-sm">
+        <Link href={`/work/meetings/${request.sourceMeetingId}`} className="text-primary underline">Ver acta de origen</Link>
+      </div>}
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
         <div className="flex flex-col gap-4">
           {/* Brief */}
@@ -482,6 +485,8 @@ export default async function RequestDetailPage({
                         {" — "}
                         {ap.decision === "approved" ? "aprobado" : "cambios"} por{" "}
                         {by?.name.split(" ")[0]}
+                        {ap.versionId && <span> · {request.versions.find((version) => version.id === ap.versionId)?.label ?? "Versión revisada"}</span>}
+                        {ap.note && <span className="block break-words text-foreground">{ap.note}</span>}
                       </span>
                     </li>
                   );
