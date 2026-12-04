@@ -73,12 +73,11 @@ export async function assignImplementation(draftId: string, form: FormData, file
 export async function submitImplementation(id: string, _previous: string | null, form: FormData) {
   const session = await meetingSession();
   if (!session || !isUuid(id)) return "La asignación no está disponible.";
-  const actual = minutes(form);
   const delivery = field(form, "delivery");
-  if (!actual || !delivery || delivery.length > 4000) return "Ingresa las horas utilizadas y una nota o enlace de entrega.";
+  if (!delivery || delivery.length > 4000) return "Ingresa una nota o enlace de entrega.";
 
-  const { error } = await session.supabase.rpc("work_submit_implementation", {
-    target_assignment: id, actual_minutes: actual, delivery_note: delivery,
+  const { error } = await session.supabase.rpc("work_submit_timed_implementation", {
+    target_assignment: id, delivery_note: delivery,
   });
   if (error) return error.code === "22023" ? error.message : "No se pudo enviar la entrega.";
   refreshImplementation();
@@ -93,6 +92,42 @@ export async function reviewImplementation(id: string, submittedAt: string, appr
     target_assignment: id, expected_submission: submittedAt, approve,
   });
   if (error) return error.code === "22023" ? error.message : "No se pudo revisar la entrega.";
+  refreshImplementation();
+  return null;
+}
+
+export async function changeImplementationTimer(id: string, command: "start" | "pause", expected: string | null) {
+  const session = await meetingSession();
+  if (!session || !isUuid(id) || (expected && !isUuid(expected))) return "El temporizador no está disponible.";
+  const { error } = await session.supabase.rpc("work_change_implementation_timer", {
+    target_assignment: id, command, expected_session: expected,
+  });
+  if (error) return error.code === "22023" ? error.message : "No se pudo actualizar el temporizador.";
+  refreshImplementation();
+  return null;
+}
+
+export async function requestImplementationTime(id: string, requestId: string, form: FormData) {
+  const session = await meetingSession();
+  if (!session || !isUuid(id) || !isUuid(requestId)) return "La asignación no está disponible.";
+  const extra = minutes(form);
+  const reason = field(form, "reason");
+  if (!extra || !reason || reason.length > 1000) return "Ingresa el tiempo adicional y explica el motivo.";
+  const { error } = await session.supabase.rpc("work_request_implementation_time", {
+    target_assignment: id, request_id: requestId, extra_minutes: extra, request_reason: reason,
+  });
+  if (error) return error.code === "22023" ? error.message : "No se pudo solicitar tiempo adicional.";
+  refreshImplementation();
+  return null;
+}
+
+export async function reviewImplementationTime(id: string, requestId: string, approve: boolean) {
+  const session = await meetingSession();
+  if (!session?.canDelete || !isUuid(id) || !isUuid(requestId)) return "La solicitud no está disponible para revisión.";
+  const { error } = await session.supabase.rpc("work_review_implementation_time", {
+    target_assignment: id, request_id: requestId, approve,
+  });
+  if (error) return error.code === "22023" ? error.message : "No se pudo revisar la ampliación.";
   refreshImplementation();
   return null;
 }

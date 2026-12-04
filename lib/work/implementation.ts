@@ -46,3 +46,11 @@ export function implementationDate(value: string) {
 export function implementationDuration(minutes: number) {
   return minutes % 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes / 60} h`;
 }
+
+
+export type ImplementationTiming = {
+  id: string;
+  charged_minutes: number | null;
+  sessions: { id: string; started_at: string; ended_at: string | null }[];
+  requests: { id: string; minutes: number; reason: string; approved: boolean | null }[];
+};

@@ -3,9 +3,10 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/work/shared/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/work/ui/card";
 import { meetingDate, meetingSession } from "@/lib/work/meetings";
-import { implementationDate, implementationDuration, implementationPath, type ImplementationTask } from "@/lib/work/implementation";
+import { implementationDate, implementationDuration, implementationPath, type ImplementationTask, type ImplementationTiming } from "@/lib/work/implementation";
 import { ImplementationNav } from "../implementation-nav";
-import { AssignForm, DeliveryForm, ReviewForm } from "./forms";
+import { AssignForm, ReviewForm } from "./forms";
+import { TaskTimer } from "./task-timer";
 
 export const metadata: Metadata = { title: "Trabajo de implementación · O R-K WORK" };
 
@@ -27,8 +28,9 @@ export default async function ImplementationPage({ searchParams }: {
   if (!session) return <>{header}<ImplementationNav current="work" /><p>Conecta Supabase para consultar las asignaciones.</p></>;
 
   const { supabase, canDelete: canAssign, userId } = session;
-  const [inbox, services, projects, people] = await Promise.all([
+  const [inbox, timing, services, projects, people] = await Promise.all([
     supabase.rpc("work_implementation_task_board"),
+    supabase.rpc("work_implementation_timing"),
     canAssign ? supabase.from("work_implementation_services")
       .select("id,name,client_id,clients!inner(name,active)").eq("clients.active", true).order("name") : null,
     canAssign ? supabase.from("projects").select("id,name,client_id").eq("status", "active").order("name") : null,
@@ -39,6 +41,8 @@ export default async function ImplementationPage({ searchParams }: {
     client_name: (service.clients as unknown as { name: string }).name,
   }));
   const assignments = ((inbox.data ?? []) as ImplementationTask[]).filter((item) => !assignment || item.id === assignment);
+
+  const timingById = new Map(((timing.data ?? []) as ImplementationTiming[]).map((value) => [value.id, value]));
 
   return <div className="mx-auto max-w-7xl">
     {header}
@@ -58,13 +62,18 @@ export default async function ImplementationPage({ searchParams }: {
     {inbox.error ? <p role="alert" className="text-sm text-destructive">No se pudieron consultar las asignaciones.</p>
       : !assignments.length ? <p className="text-sm text-muted-foreground">{assignment ? "La asignación no está disponible." : "Aún no hay trabajo asignado."}</p>
         : <ul className="space-y-3">
-          {assignments.map((item) => <li key={item.id} id={`assignment-${item.id}`} className="scroll-mt-20">
+          {assignments.map((item) => {
+            const timer = timingById.get(item.id);
+            const latest = timer?.sessions.at(-1);
+            const status = item.approved_at ? "Aprobado" : item.submitted_at ? "Por aprobar"
+              : latest ? latest.ended_at ? "En pausa" : "En curso" : "Asignado";
+            return <li key={item.id} id={`assignment-${item.id}`} className="scroll-mt-20">
             <Card>
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle>{item.title}</CardTitle>
                   <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">
-                    {item.approved_at ? "Aprobado" : item.submitted_at ? "Por aprobar" : "Asignado"}
+                    {status}
                   </span>
                 </div>
                 <p className="text-sm text-muted-foreground">
@@ -74,7 +83,7 @@ export default async function ImplementationPage({ searchParams }: {
               <CardContent className="space-y-3">
                 <p className="text-sm text-muted-foreground">
                   {item.assignee_name ?? "Sin responsable"} · {implementationDuration(item.assigned_minutes)} asignadas
-                  {item.delivered_minutes !== null && <> · {implementationDuration(item.delivered_minutes)} {item.approved_at ? "descontadas" : "reportadas"}</>}
+                  {timer?.charged_minutes != null && <> · {implementationDuration(timer.charged_minutes)} descontadas</>}
                 </p>
                 {item.instructions && <p className="whitespace-pre-wrap break-words text-sm">{item.instructions}</p>}
                 {item.starts_on && item.due_on && <p className="text-sm text-muted-foreground">
@@ -99,14 +108,18 @@ export default async function ImplementationPage({ searchParams }: {
                 </div>}
                 {item.delivery && <p className="text-sm">Entrega <Delivery note={item.delivery} /></p>}
                 {item.approved_at && <p className="text-sm text-muted-foreground">Aprobado el {meetingDate(item.approved_at)}</p>}
-                {!item.submitted_at && item.assignee_id === userId && <DeliveryForm id={item.id} />}
+                {timer ? <TaskTimer timing={timer} assignedMinutes={item.assigned_minutes}
+                  submittedAt={item.submitted_at} mayWork={!item.submitted_at && item.assignee_id === userId}
+                  mayReview={canAssign && !item.approved_at} legacyMinutes={item.delivered_minutes} />
+                  : timing.error && <p className="text-sm text-destructive">El temporizador no está disponible.</p>}
                 {canAssign && item.submitted_at && !item.approved_at && <div key={item.submitted_at} className="flex flex-wrap gap-2">
                   <ReviewForm id={item.id} submittedAt={item.submitted_at} approve />
                   <ReviewForm id={item.id} submittedAt={item.submitted_at} approve={false} />
                 </div>}
               </CardContent>
             </Card>
-          </li>)}
+          </li>;
+          })}
         </ul>}
   </div>;
 }

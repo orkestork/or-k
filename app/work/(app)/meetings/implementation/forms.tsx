@@ -162,13 +162,12 @@ export function AssignForm({ services, projects, people, userId }: {
   </form>;
 }
 
-export function DeliveryForm({ id }: { id: string }) {
+export function DeliveryForm({ id, disabled }: { id: string; disabled?: boolean }) {
   const [message, action, pending] = useActionState(submitImplementation.bind(null, id), null);
   return <form action={action} className="space-y-2">
     <label className="block text-sm">Nota o enlace de entrega<Textarea name="delivery" maxLength={4000} required /></label>
-    <TimeFields label="Tiempo utilizado" />
     {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
-    <Button size="sm" disabled={pending}>{pending ? "Enviando…" : "Enviar a aprobación"}</Button>
+    <Button size="sm" disabled={pending || disabled}>{pending ? "Finalizando…" : "Finalizar y enviar a aprobación"}</Button>
   </form>;
 }
 
