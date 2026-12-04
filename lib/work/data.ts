@@ -488,7 +488,7 @@ export async function getAssets(): Promise<(AssetItem & { clientId: string })[]>
 export async function getCalendar(): Promise<CalendarEvent[]> {
   if (!supabaseConfigured) return mock.getCalendar();
   const supabase = await sb();
-  const [requests, events] = await Promise.all([
+  const [requests, events, meetings] = await Promise.all([
     check(
       await supabase
         .from("requests")
@@ -496,6 +496,7 @@ export async function getCalendar(): Promise<CalendarEvent[]> {
         .not("state", "in", "(completed,archived)"),
     ),
     check(await supabase.from("calendar_events").select("*")),
+    supabase.from("work_meetings").select("id,title,scheduled_at,started_at,projects!inner(client_id)"),
   ]);
   const all: CalendarEvent[] = [
     ...requests.map((r) => ({
@@ -506,6 +507,16 @@ export async function getCalendar(): Promise<CalendarEvent[]> {
       clientId: r.client_id,
       requestId: r.id,
       start: r.start_on,
+    })),
+    ...((meetings.data ?? []) as unknown as {
+      id: string; title: string; scheduled_at: string; started_at: string | null; projects: { client_id: string };
+    }[]).map((meeting): CalendarEvent => ({
+      id: `meeting-${meeting.id}`,
+      date: meeting.started_at ?? meeting.scheduled_at,
+      kind: "meeting",
+      title: meeting.title,
+      clientId: meeting.projects.client_id,
+      meetingId: meeting.id,
     })),
     ...events.map((e) => ({
       id: e.id,

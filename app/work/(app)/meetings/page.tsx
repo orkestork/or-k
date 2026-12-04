@@ -25,7 +25,8 @@ export default async function MeetingsPage({ searchParams }: {
   searchParams: Promise<{ project?: string; status?: string; followup?: string; seguimiento?: string }>;
 }) {
   const [session, filters] = await Promise.all([meetingSession(), searchParams]);
-  const header = <PageHeader title="Horas de implementación" description="Programa y consulta reuniones por cuenta y proyecto." />;
+  const header = <PageHeader title="Horas de implementación" description="Programa y consulta reuniones por cuenta y proyecto."
+    actions={<Button asChild variant="outline"><Link href="/work/calendar">Ver agenda</Link></Button>} />;
   if (!session) return <>{header}<ImplementationNav current="meetings" /><EmptyState icon={Video} title="Supabase sin configurar" description="Conecta Supabase para consultar y guardar reuniones." /></>;
 
   const { supabase, canManage, canDelete } = session;

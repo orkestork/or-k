@@ -72,6 +72,7 @@ export async function createMeeting(_previous: string | null, form: FormData): P
   if (service && error?.code === "23514") return "Selecciona un servicio del cliente del proyecto.";
   if (error) return "No se pudo guardar la reunión. Comprueba que el proyecto siga activo e inténtalo de nuevo.";
   revalidatePath(meetingsPath);
+  revalidatePath("/work/calendar");
   redirect(meetingsPath + "/" + data.id);
 }
 
@@ -92,6 +93,7 @@ export async function changeMeeting(id: string, form: FormData) {
     extra_minutes: command === "extend" ? extra : null,
   });
   revalidatePath(meetingsPath);
+  revalidatePath("/work/calendar");
   revalidatePath(path);
   if (!error && command === "end") revalidatePath("/work/clients/[id]", "page");
   redirect(error ? path + "?error=1" : path);
@@ -115,6 +117,7 @@ export async function deleteMeeting(id: string): Promise<{ error?: string; warni
   if (error || !data) return { error: "No se pudo eliminar la reunión. Actualiza la lista e inténtalo de nuevo." };
 
   revalidatePath(meetingsPath);
+  revalidatePath("/work/calendar");
   revalidatePath(meetingsPath + "/" + id);
   revalidatePath("/work/clients/[id]", "page");
   if (recording) {

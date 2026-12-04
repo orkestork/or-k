@@ -15,6 +15,7 @@ const KIND_META = {
   campaign: { label: "Campaña", dot: "bg-primary", bar: "border-primary/50 bg-primary/10" },
 } satisfies Record<CalendarEvent["kind"], { label: string; dot: string; bar: string }>;
 
+const meetingTime = new Intl.DateTimeFormat("es-CO", { timeStyle: "short", timeZone: "America/Bogota" });
 const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const dateKey = (date: Date) => date.toLocaleDateString("en-CA");
 const bogotaKey = (date: Date) => date.toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
@@ -184,21 +185,23 @@ function EventLabel({ event, client, className, prefix, suffix, showClient }: {
 }) {
   const { dot, label } = KIND_META[event.kind];
   const dateRange = event.first === event.last ? shortDate(event.last) : `${shortDate(event.first)} – ${shortDate(event.last)}`;
-  const title = [event.title, client?.name, label, dateRange].filter(Boolean).join(" · ");
+  const time = event.meetingId ? meetingTime.format(new Date(event.date)) : null;
+  const title = [event.title, client?.name, label, dateRange, time].filter(Boolean).join(" · ");
   const classes = cn("flex min-w-0 items-center gap-1.5 rounded-md border text-foreground", className);
   const content = (
     <>
       {prefix ? <span aria-hidden="true">{prefix}</span> : null}
       <span className={cn("size-1.5 shrink-0 rounded-full", dot)} />
       <span className="min-w-0 flex-1 truncate">
-        {event.title}
+        {time && <span className="mr-1 font-medium tabular-nums">{time}</span>}{event.title}
         {showClient ? <span className="text-muted-foreground"> · {[client?.name, label].filter(Boolean).join(" · ")}</span> : null}
       </span>
       {suffix ? <span aria-hidden="true">{suffix}</span> : null}
     </>
   );
-  return event.requestId ? (
-    <Link href={`/work/requests/${event.requestId}`} title={title} aria-label={title} className={cn(classes, "hover:underline")}>{content}</Link>
+  const href = event.meetingId ? `/work/meetings/${event.meetingId}` : event.requestId ? `/work/requests/${event.requestId}` : null;
+  return href ? (
+    <Link href={href} title={title} aria-label={title} className={cn(classes, "hover:underline")}>{content}</Link>
   ) : (
     <div title={title} className={classes}>{content}</div>
   );
