@@ -496,7 +496,7 @@ export async function getCalendar(): Promise<CalendarEvent[]> {
         .not("state", "in", "(completed,archived)"),
     ),
     check(await supabase.from("calendar_events").select("*")),
-    supabase.from("work_meetings").select("id,title,scheduled_at,started_at,projects!inner(client_id)"),
+    supabase.from("work_meetings").select("id,title,scheduled_at,started_at,projects(client_id)"),
   ]);
   const all: CalendarEvent[] = [
     ...requests.map((r) => ({
@@ -509,13 +509,13 @@ export async function getCalendar(): Promise<CalendarEvent[]> {
       start: r.start_on,
     })),
     ...((meetings.data ?? []) as unknown as {
-      id: string; title: string; scheduled_at: string; started_at: string | null; projects: { client_id: string };
+      id: string; title: string; scheduled_at: string; started_at: string | null; projects: { client_id: string } | null;
     }[]).map((meeting): CalendarEvent => ({
       id: `meeting-${meeting.id}`,
       date: meeting.started_at ?? meeting.scheduled_at,
       kind: "meeting",
       title: meeting.title,
-      clientId: meeting.projects.client_id,
+      clientId: meeting.projects?.client_id ?? "",
       meetingId: meeting.id,
     })),
     ...events.map((e) => ({

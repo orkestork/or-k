@@ -29,6 +29,41 @@ export async function createQuickVideoCall(_previous: string | null, form: FormD
   return saveMeeting(meeting, true);
 }
 
+export async function createInternalMeeting(_previous: string | null, form: FormData): Promise<string | null> {
+  const session = await meetingSession(true);
+  if (!session) redirect(meetingsPath);
+  if (!videoRoomConfig()) return "El servidor de videollamadas de O R-K aún no está configurado.";
+
+  const title = field(form, "title");
+  const date = field(form, "scheduled");
+  const scheduled = date ? new Date(date + ":00-05:00") : null;
+  const invitees = form.getAll("invitees").map(String);
+  if (!title || title.length > 200 || invitees.length < 1 || invitees.length > 100 ||
+    invitees.some((id) => !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))) {
+    return "Escribe un título y selecciona a las personas que quieres invitar.";
+  }
+  if (scheduled && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(date) ||
+    !Number.isFinite(scheduled.getTime()) || scheduled.getTime() <= Date.now())) {
+    return "Selecciona una fecha futura para programar la reunión.";
+  }
+
+  const { data: id, error } = await session.supabase.rpc("work_create_internal_meeting", {
+    meeting_title: title,
+    meeting_time: scheduled?.toISOString() ?? null,
+    meeting_minutes: 30,
+    invitees,
+  });
+  if (error || !id) return "No se pudo crear la reunión. Comprueba que los invitados sigan activos.";
+  revalidatePath(meetingsPath);
+  revalidatePath("/work/calendar");
+  if (!scheduled) {
+    const command = new FormData();
+    command.set("command", "start");
+    return changeMeeting(id, command);
+  }
+  redirect(meetingsPath + "/" + id);
+}
+
 async function saveMeeting(form: FormData, startNow: boolean): Promise<string | null> {
   const session = await meetingSession(true);
   if (!session) redirect(meetingsPath);
@@ -114,9 +149,10 @@ export async function changeMeeting(id: string, form: FormData): Promise<never> 
   }
 
   const { data: meeting } = (command === "start" || command === "end") && videoRoomConfig()
-    ? await session.supabase.from("work_meetings").select("internal_video,started_at")
+    ? await session.supabase.from("work_meetings").select("internal_video,started_at,project_id,created_by")
       .eq("id", id).is("ended_at", null).maybeSingle()
     : { data: null };
+  if (meeting && !meeting.project_id && meeting.created_by !== session.userId) redirect(path + "?error=1");
   if (command === "start" && meeting?.internal_video && !meeting.started_at) {
     try { await openVideoRoom(id); } catch { redirect(path + "?error=video"); }
   }

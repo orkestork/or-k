@@ -25,10 +25,15 @@ export default async function MeetingPage({ params, searchParams }: {
   const [session, { id }, { error }] = await Promise.all([meetingSession(), params, searchParams]);
   if (!session || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) notFound();
   const { data: meeting } = await session.supabase.from("work_meetings")
-    .select("title,description,meeting_kind,participants,objective,agenda,modality,internal_video,location,scheduled_at,planned_minutes,added_minutes,started_at,ended_at,projects(name,clients(name))")
+    .select("title,project_id,created_by,invited_staff,description,meeting_kind,participants,objective,agenda,modality,internal_video,location,scheduled_at,planned_minutes,added_minutes,started_at,ended_at,projects(name,clients(name))")
     .eq("id", id).maybeSingle();
   if (!meeting) notFound();
 
+  const internal = meeting.project_id === null;
+  const canManage = session.canManage && (!internal || meeting.created_by === session.userId);
+  const { data: invited } = internal && meeting.invited_staff?.length
+    ? await session.supabase.from("profiles").select("name").in("id", meeting.invited_staff).order("name")
+    : { data: null };
   const action = changeMeeting.bind(null, id);
   const [{ data: recording, error: recordingError }, publication] = await Promise.all([
     meeting.started_at
@@ -46,7 +51,7 @@ export default async function MeetingPage({ params, searchParams }: {
   const participants = readMeetingParticipants(meeting.participants);
   const kind = meeting.meeting_kind as keyof typeof meetingKinds | null;
   const status = meetingStatus(meeting);
-  const context = [project?.clients?.name, project?.name].filter(Boolean).join(" · ");
+  const context = internal ? "Reunión interna · O R-K" : [project?.clients?.name, project?.name].filter(Boolean).join(" · ");
   const segments = recording?.segment_count ?? 0;
   return (
     <div className={styles.room + " mx-auto w-full max-w-[100rem] space-y-5"}>
@@ -74,23 +79,27 @@ export default async function MeetingPage({ params, searchParams }: {
           <Image src="/assets/brand/ork-logo-papel.svg" width={83} height={25} alt="O R-K" className="order-2 h-6 w-auto lg:order-none" />
           {meeting.started_at && <MeetingClock key={meeting.added_minutes} startedAt={meeting.started_at}
             endedAt={meeting.ended_at} minutes={meeting.planned_minutes + meeting.added_minutes}
-            action={session.canManage ? action : undefined} />}
+            action={canManage ? action : undefined} />}
         </div>
       </header>
 
       {error === "video-close" ? <div className="space-y-2">
         <p role="alert" className="text-sm text-destructive">La reunión terminó, pero el servidor de video no confirmó el cierre.</p>
-        {session.canManage && meeting.internal_video && meeting.ended_at && <form action={retryVideoRoomClose.bind(null, id)}>
+        {canManage && meeting.internal_video && meeting.ended_at && <form action={retryVideoRoomClose.bind(null, id)}>
           <Button variant="outline" size="sm">Reintentar cierre de la sala</Button>
         </form>}
       </div> : error && <p role="alert" className="text-sm text-destructive">{error === "video" ? "No se pudo abrir la videollamada. Revisa el servidor e intenta de nuevo." : "No se pudo actualizar la reunión. Comprueba su estado e intenta de nuevo."}</p>}
       {meeting.internal_video && meeting.started_at && !meeting.ended_at && videoRoomConfig() && <VideoCall key={id} meetingId={id} />}
+      {internal && !canManage && !meeting.started_at && <p className="text-sm text-muted-foreground">
+        La sala se abre cuando el anfitrión inicia la reunión.
+      </p>}
+      {!!invited?.length && <p className="text-sm text-muted-foreground">Invitados · {invited.map(({ name }) => name).join(", ")}</p>}
       <div className={styles.columns}>
         <section aria-label="Contenido de la reunión" className="min-w-0 space-y-5">
-          {session.canManage && !meeting.started_at && (
+          {canManage && !meeting.started_at && (
             <form action={action}><Button type="submit" name="command" value="start">Iniciar reunión</Button></form>
           )}
-          {session.canManage && meeting.started_at && !meeting.ended_at && (
+          {canManage && meeting.started_at && !meeting.ended_at && (
             <div className="flex flex-wrap items-start gap-x-5 gap-y-3 rounded-lg border border-border bg-card p-4">
               <form action={action} className="flex flex-wrap items-end gap-2">
                 <label className="text-sm">Minutos adicionales<input className="ml-2 w-24 rounded border border-border bg-background p-2" name="minutes" type="number" min={1} max={1440} defaultValue={15} required /></label>
@@ -105,16 +114,16 @@ export default async function MeetingPage({ params, searchParams }: {
               </details>
             </div>
           )}
-          {session.canManage && meeting.started_at && !meeting.internal_video && !documents && !recordingError && (
+          {canManage && meeting.started_at && !meeting.internal_video && !documents && !recordingError && (
             <MeetingRecorder key={id} id={id} userId={session.userId} active={!meeting.ended_at}
               transcribed={recording?.transcribed_segments ?? 0} segments={segments}
               complete={false} queued={Boolean(recording?.queued_at)} queueError={recording?.processing_error ?? null}
               canCapture={!recording || recording.consent_by === session.userId} />
           )}
-          {session.canManage && recordingError && <p role="alert" className="text-sm text-destructive">El servicio de grabación no está disponible.</p>}
+          {canManage && recordingError && <p role="alert" className="text-sm text-destructive">El servicio de grabación no está disponible.</p>}
           {documents && <MeetingReport id={id} title={meeting.title} date={meeting.started_at ?? meeting.scheduled_at}
             client={project?.clients?.name ?? ""} project={project?.name ?? ""} documents={documents}
-            canManage={session.canManage} hasTranscript={Boolean(recording?.transcript)} />}
+            canManage={canManage} hasTranscript={Boolean(recording?.transcript)} />}
           {session.canDelete && meeting.ended_at && project?.clients && !publication?.error && (
             <PublicationForm kind="meeting" id={id} defaultTitle={meeting.title} client={project.clients.name}
               suggestedResponsibilities={suggested("cliente")} suggestedTeam={suggested("ork")} suggestedJoint={suggested("conjunto")}

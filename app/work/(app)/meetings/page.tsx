@@ -38,7 +38,7 @@ export default async function MeetingsPage({ searchParams }: {
     .select("documents,work_meetings!inner(title,project_id,ended_at)")
     .eq("meeting_id", followupId).not("work_meetings.ended_at", "is", null).maybeSingle() : null;
   const meetingsTable = () => supabase.from("work_meetings");
-  let list = meetingsTable().select("id,title,scheduled_at,started_at,ended_at,projects(name,clients(name))");
+  let list = meetingsTable().select("id,title,project_id,created_by,scheduled_at,started_at,ended_at,projects(name,clients(name))");
   if (projectId) list = list.eq("project_id", projectId);
   if (filters.status === "scheduled") list = list.is("started_at", null);
   if (filters.status === "active") list = list.not("started_at", "is", null).is("ended_at", null);
@@ -86,7 +86,7 @@ export default async function MeetingsPage({ searchParams }: {
     projectId: activeProjects.find((project) => project.clients.id === filters.cliente)?.id ?? "",
   } : undefined;
   const rows = meetings.data as unknown as {
-    id: string; title: string; scheduled_at: string; started_at: string | null; ended_at: string | null;
+    id: string; title: string; project_id: string | null; created_by: string | null; scheduled_at: string; started_at: string | null; ended_at: string | null;
     projects: { name: string; clients: { name: string } | null } | null;
   }[];
 
@@ -125,11 +125,11 @@ export default async function MeetingsPage({ searchParams }: {
               <Link href={meetingsPath + "/" + meeting.id} className="flex flex-wrap items-center justify-between gap-2 p-4 min-w-0 flex-1 hover:bg-muted/50">
                 <div>
                   <p className="font-medium">{meeting.title}</p>
-                  <p className="text-sm text-muted-foreground">{[meeting.projects?.clients?.name, meeting.projects?.name].filter(Boolean).join(" · ")}</p>
+                  <p className="text-sm text-muted-foreground">{meeting.project_id ? [meeting.projects?.clients?.name, meeting.projects?.name].filter(Boolean).join(" · ") : "Reunión interna · O R-K"}</p>
                 </div>
                 <div className="text-sm text-muted-foreground">{meetingDate(meeting.scheduled_at)} · {meetingStatus(meeting)}</div>
               </Link>
-              {canDelete && <DeleteMeetingButton id={meeting.id} title={meeting.title} />}
+              {canDelete && (meeting.project_id || meeting.created_by === session.userId) && <DeleteMeetingButton id={meeting.id} title={meeting.title} />}
             </li>
           ))}
         </ul>
