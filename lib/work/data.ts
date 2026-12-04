@@ -4,6 +4,8 @@
    in-memory mock so the UI keeps rendering in preview mode. */
 
 import "server-only";
+import { after } from "next/server";
+import { sendWorkPush } from "@/lib/work/web-push";
 import type {
   Absence,
   ClientBilling,
@@ -692,7 +694,18 @@ async function notify(
   const { error } = await supabase
     .from("notifications")
     .insert([...targets.map((for_user_id) => ({ for_user_id, kind, body, href })), ...covering]);
-  if (error) console.error("Failed to save work notifications", { kind, href, code: error.code });
+  if (error) {
+    console.error("Failed to save work notifications", { kind, href, code: error.code });
+  } else if (kind === "assignment" && href.startsWith("/work/requests/")) {
+    const recipients = [...new Set([...targets, ...covering.map((entry) => entry.for_user_id)])];
+    after(async () => {
+      await sendWorkPush(recipients, {
+        body: "Tienes una tarea nueva en O R-K.",
+        href,
+        tag: "assignment:" + href,
+      });
+    });
+  }
 }
 
 /**

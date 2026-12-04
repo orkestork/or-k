@@ -1,5 +1,7 @@
 "use server";
 
+import { after } from "next/server";
+import { sendWorkPush } from "@/lib/work/web-push";
 import { redirect } from "next/navigation";
 import { closeVideoRoom, openVideoRoom, videoRoomConfig } from "@/lib/work/video-room";
 import { revalidatePath } from "next/cache";
@@ -54,6 +56,13 @@ export async function createInternalMeeting(_previous: string | null, form: Form
     invitees,
   });
   if (error || !id) return "No se pudo crear la reunión. Comprueba que los invitados sigan activos.";
+  after(async () => {
+    await sendWorkPush([...new Set(invitees.filter((invitee) => invitee !== session.userId))], {
+      body: "Te invitaron a una reunión interna en O R-K.",
+      href: meetingsPath + "/" + id,
+      tag: "meeting:" + id,
+    });
+  });
   revalidatePath(meetingsPath);
   revalidatePath("/work/calendar");
   if (!scheduled) {

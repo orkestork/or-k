@@ -1,11 +1,23 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/work/ui/button";
 
 type InstallPrompt = Event & { prompt(): Promise<unknown> };
 
-export function InstallWorkApp() {
+async function pushRequest(body: object) {
+  const result = await fetch("/api/work/push", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await result.json();
+  if (!result.ok) throw new Error(data.error);
+  return data;
+}
+
+export function InstallWorkApp({ canEnablePush }: { canEnablePush: boolean }) {
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
   const [installed, setInstalled] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -39,26 +51,27 @@ export function InstallWorkApp() {
   }, []);
 
   async function testNotification() {
-    if (!("Notification" in window) || !("serviceWorker" in navigator)) {
-      setMessage("Abre O R-K desde su icono en la pantalla de inicio para probar los avisos.");
+    if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      setMessage("Abre O R-K desde su icono en la pantalla de inicio para activar los avisos.");
       return;
     }
     setTesting(true);
+    setMessage("");
     try {
       if (await Notification.requestPermission() !== "granted") {
-        setMessage("El permiso para mostrar avisos está desactivado. Puedes cambiarlo en los ajustes del dispositivo.");
+        setMessage("Permite las notificaciones de O R-K en los ajustes del dispositivo.");
         return;
       }
-      const registration = await navigator.serviceWorker.register("/ork-work-sw.js", { scope: "/work/" });
-      const active = registration.active ? registration : await navigator.serviceWorker.ready;
-      await active.showNotification("O R-K WORK", {
-        body: "Prueba de aviso · Tenemos una reunión en una hora.",
-        icon: "/assets/brand/ork-app-192.png",
-        tag: "ork-work-local-preview",
-      });
-      setMessage("Aviso de prueba generado en este dispositivo.");
-    } catch {
-      setMessage("No se pudo mostrar el aviso. Abre O R-K desde la pantalla de inicio e inténtalo de nuevo.");
+      const { publicKey } = await pushRequest({ action: "key" });
+      await navigator.serviceWorker.register("/ork-work-sw.js", { scope: "/work/" });
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription() ??
+        await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });
+      await pushRequest({ action: "subscribe", subscription: subscription.toJSON() });
+      await pushRequest({ action: "test", endpoint: subscription.endpoint });
+      setMessage("Avisos activados. El servicio push aceptó la notificación de prueba.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "No pudimos enviar el aviso de prueba.");
     } finally {
       setTesting(false);
     }
@@ -77,10 +90,16 @@ export function InstallWorkApp() {
         </ul>
       </>}
       <div className="grid gap-2 border-t border-border pt-4">
-        <Button variant="outline" disabled={testing} className="justify-self-start" onClick={testNotification}>
-          {testing ? "Preparando aviso…" : "Probar aviso en este dispositivo"}
-        </Button>
-        <p className="text-sm text-muted-foreground">Esta prueba muestra un aviso local. Los recordatorios programados requieren envío desde el servidor.</p>
+        {canEnablePush ? (
+          <Button variant="outline" disabled={testing} className="justify-self-start" onClick={testNotification}>
+            {testing ? "Enviando prueba…" : "Activar y probar avisos push"}
+          </Button>
+        ) : (
+          <Button asChild variant="outline" className="justify-self-start">
+            <Link href="/work/login?redirect=/work/install">Entrar para activar avisos</Link>
+          </Button>
+        )}
+        <p className="text-sm text-muted-foreground">Recibe avisos de tareas asignadas e invitaciones a reuniones internas en este dispositivo.</p>
         {message && <p role="status" className="text-sm">{message}</p>}
       </div>
     </div>
