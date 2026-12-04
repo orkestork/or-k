@@ -6,6 +6,15 @@ import { KanbanBoard } from "@/components/work/workflow/kanban-board";
 import { SearchFilter } from "@/components/work/shared/search-filter";
 import { clientOptions, peopleOptions } from "@/components/work/shared/filter-options";
 
+import { meetingSession } from "@/lib/work/meetings";
+import type { ImplementationTask } from "@/lib/work/implementation";
+import { WorkflowImplementationBoard } from "./implementation-board";
+
+async function getImplementationTasks() {
+  const session = await meetingSession();
+  return session?.supabase.rpc("work_implementation_task_board");
+}
+
 export const metadata: Metadata = { title: "Workflow · O R-K WORK" };
 
 export default async function WorkflowPage({
@@ -14,10 +23,11 @@ export default async function WorkflowPage({
   searchParams: Promise<{ client?: string; assignee?: string }>;
 }) {
   const sp = await searchParams;
-  const [requests, clients, users] = await Promise.all([
+  const [requests, clients, users, implementation] = await Promise.all([
     getRequests(),
     getClients(),
     getUsers(),
+    getImplementationTasks(),
   ]);
 
   const board = requests.filter(
@@ -26,6 +36,9 @@ export default async function WorkflowPage({
       (!sp.client || r.clientId === sp.client) &&
       (!sp.assignee || involves(r, sp.assignee)),
   );
+
+  const tasks = ((implementation?.data ?? []) as ImplementationTask[]).filter((task) =>
+    (!sp.client || task.client_id === sp.client) && (!sp.assignee || task.assignee_id === sp.assignee));
 
   return (
     <div>
@@ -53,6 +66,7 @@ export default async function WorkflowPage({
           </span>
         </div>
       </PageHeader>
+      {implementation && <WorkflowImplementationBoard tasks={tasks} unavailable={Boolean(implementation.error)} />}
       <KanbanBoard key={`${sp.client ?? ""}-${sp.assignee ?? ""}`} requests={board} clients={clients} users={users} filters={sp} />
     </div>
   );

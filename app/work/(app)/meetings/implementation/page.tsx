@@ -1,31 +1,13 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/work/shared/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/work/ui/card";
 import { meetingDate, meetingSession } from "@/lib/work/meetings";
+import { implementationDate, implementationDuration, implementationPath, type ImplementationTask } from "@/lib/work/implementation";
 import { ImplementationNav } from "../implementation-nav";
 import { AssignForm, DeliveryForm, ReviewForm } from "./forms";
 
 export const metadata: Metadata = { title: "Trabajo de implementación · O R-K WORK" };
-
-type Assignment = {
-  id: string;
-  title: string;
-  instructions: string;
-  client_name: string;
-  project_name: string | null;
-  service_name: string;
-  assignee_id: string | null;
-  assignee_name: string | null;
-  assigned_minutes: number;
-  delivered_minutes: number | null;
-  delivery: string | null;
-  submitted_at: string | null;
-  approved_at: string | null;
-};
-
-function duration(minutes: number) {
-  return minutes % 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes / 60} h`;
-}
 
 function Delivery({ note }: { note: string }) {
   if (!/\s/.test(note) && URL.canParse(note)) {
@@ -37,14 +19,16 @@ function Delivery({ note }: { note: string }) {
   return <span className="whitespace-pre-wrap break-words">{note}</span>;
 }
 
-export default async function ImplementationPage() {
-  const session = await meetingSession();
+export default async function ImplementationPage({ searchParams }: {
+  searchParams: Promise<{ assignment?: string }>;
+}) {
+  const [session, { assignment }] = await Promise.all([meetingSession(), searchParams]);
   const header = <PageHeader title="Horas de implementación" description="Asigna trabajo, revisa entregas y registra las horas aprobadas." />;
   if (!session) return <>{header}<ImplementationNav current="work" /><p>Conecta Supabase para consultar las asignaciones.</p></>;
 
   const { supabase, canDelete: canAssign, userId } = session;
   const [inbox, services, projects, people] = await Promise.all([
-    supabase.rpc("work_implementation_inbox"),
+    supabase.rpc("work_implementation_task_board"),
     canAssign ? supabase.from("work_implementation_services")
       .select("id,name,client_id,clients!inner(name,active)").eq("clients.active", true).order("name") : null,
     canAssign ? supabase.from("projects").select("id,name,client_id").eq("status", "active").order("name") : null,
@@ -54,7 +38,7 @@ export default async function ImplementationPage() {
     id: service.id, name: service.name, client_id: service.client_id,
     client_name: (service.clients as unknown as { name: string }).name,
   }));
-  const assignments = (inbox.data ?? []) as Assignment[];
+  const assignments = ((inbox.data ?? []) as ImplementationTask[]).filter((item) => !assignment || item.id === assignment);
 
   return <div className="mx-auto max-w-7xl">
     {header}
@@ -63,15 +47,18 @@ export default async function ImplementationPage() {
       <CardHeader><CardTitle>Asignar trabajo</CardTitle></CardHeader>
       <CardContent>
         {services?.error || projects?.error || people?.error || inbox.error ? <p role="alert" className="text-sm text-destructive">No se pudieron cargar los datos de asignación.</p>
-          : serviceOptions.length && people?.data?.length ? <AssignForm services={serviceOptions} projects={projects?.data ?? []} people={people.data} />
+          : serviceOptions.length && people?.data?.length ? <AssignForm services={serviceOptions} projects={projects?.data ?? []} people={people.data} userId={userId} />
             : <p className="text-sm text-muted-foreground">Para asignar trabajo necesitas un servicio con horas y una persona activa del equipo.</p>}
       </CardContent>
     </Card>}
-    <h2 className="mb-3 text-lg font-semibold">{canAssign ? "Asignaciones" : "Mis asignaciones"}</h2>
+    <div className="mb-3 flex flex-wrap items-center gap-3">
+      <h2 className="text-lg font-semibold">{assignment ? "Detalle de la asignación" : canAssign ? "Asignaciones" : "Mis asignaciones"}</h2>
+      {assignment && <Link href={implementationPath} className="text-sm text-primary underline">Ver todas</Link>}
+    </div>
     {inbox.error ? <p role="alert" className="text-sm text-destructive">No se pudieron consultar las asignaciones.</p>
-      : !assignments.length ? <p className="text-sm text-muted-foreground">Aún no hay trabajo asignado.</p>
+      : !assignments.length ? <p className="text-sm text-muted-foreground">{assignment ? "La asignación no está disponible." : "Aún no hay trabajo asignado."}</p>
         : <ul className="space-y-3">
-          {assignments.map((item) => <li key={item.id}>
+          {assignments.map((item) => <li key={item.id} id={`assignment-${item.id}`} className="scroll-mt-20">
             <Card>
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -86,10 +73,30 @@ export default async function ImplementationPage() {
               </CardHeader>
               <CardContent className="space-y-3">
                 <p className="text-sm text-muted-foreground">
-                  {item.assignee_name ?? "Sin responsable"} · {duration(item.assigned_minutes)} asignadas
-                  {item.delivered_minutes !== null && <> · {duration(item.delivered_minutes)} {item.approved_at ? "descontadas" : "reportadas"}</>}
+                  {item.assignee_name ?? "Sin responsable"} · {implementationDuration(item.assigned_minutes)} asignadas
+                  {item.delivered_minutes !== null && <> · {implementationDuration(item.delivered_minutes)} {item.approved_at ? "descontadas" : "reportadas"}</>}
                 </p>
                 {item.instructions && <p className="whitespace-pre-wrap break-words text-sm">{item.instructions}</p>}
+                {item.starts_on && item.due_on && <p className="text-sm text-muted-foreground">
+                  Inicio {implementationDate(item.starts_on)} · Entrega {implementationDate(item.due_on)}
+                </p>}
+                {item.milestones.length > 0 && <div className="text-sm">
+                  <p className="font-medium">Cronograma</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5">
+                    {[...item.milestones].sort((a, b) => a.date.localeCompare(b.date)).map((milestone, index) =>
+                      <li key={index}>{implementationDate(milestone.date)} · {milestone.label}</li>)}
+                  </ul>
+                </div>}
+                {item.reference_urls.length > 0 && <div className="text-sm">
+                  <p className="font-medium">Referencias</p>
+                  <ul className="mt-1 space-y-1">{[...new Set(item.reference_urls)].map((url) =>
+                    <li key={url}><Delivery note={url} /></li>)}</ul>
+                </div>}
+                {item.attachments.length > 0 && <div className="text-sm">
+                  <p className="font-medium">Archivos adjuntos</p>
+                  <ul className="mt-1 space-y-1">{item.attachments.map((file, index) =>
+                    <li key={file.path}><a className="break-all text-primary underline" href={`/work/meetings/implementation/files?assignment=${item.id}&file=${index}`}>{file.name}</a></li>)}</ul>
+                </div>}
                 {item.delivery && <p className="text-sm">Entrega <Delivery note={item.delivery} /></p>}
                 {item.approved_at && <p className="text-sm text-muted-foreground">Aprobado el {meetingDate(item.approved_at)}</p>}
                 {!item.submitted_at && item.assignee_id === userId && <DeliveryForm id={item.id} />}

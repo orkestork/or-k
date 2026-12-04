@@ -1,6 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState, useTransition, type FormEvent } from "react";
+import { toast } from "sonner";
+import { createClient } from "@/lib/work/supabase/client";
+import {
+  implementationBucket, implementationFileTypes, maxImplementationFiles, maxImplementationFileBytes,
+  type ImplementationAttachment,
+} from "@/lib/work/implementation";
 import { Button } from "@/components/work/ui/button";
 import { Input } from "@/components/work/ui/input";
 import { Textarea } from "@/components/work/ui/textarea";
@@ -19,15 +25,84 @@ function TimeFields({ label }: { label: string }) {
   </fieldset>;
 }
 
-export function AssignForm({ services, projects, people }: {
+export function AssignForm({ services, projects, people, userId }: {
   services: { id: string; name: string; client_id: string; client_name: string }[];
   projects: { id: string; name: string; client_id: string }[];
   people: { id: string; name: string }[];
+  userId: string;
 }) {
-  const [message, action, pending] = useActionState(assignImplementation, null);
+  const [message, setMessage] = useState("");
+  const [pending, startTransition] = useTransition();
+  const [milestones, setMilestones] = useState<string[]>([]);
+  const [starts, setStarts] = useState("");
+  const [due, setDue] = useState("");
+  const draft = useRef<string | null>(null);
+  const staged = useRef<{ source: File; file: ImplementationAttachment }[]>([]);
   const [serviceId, setServiceId] = useState("");
   const service = services.find((item) => item.id === serviceId);
-  return <form action={action} className="grid gap-3 md:grid-cols-2">
+  const days = starts && due && due >= starts
+    ? Math.round((Date.parse(due) - Date.parse(starts)) / 86_400_000) + 1 : null;
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const element = event.currentTarget;
+    const form = new FormData(element);
+    const files = form.getAll("files").filter((file): file is File => file instanceof File && Boolean(file.name));
+    if (files.length > maxImplementationFiles || files.some((file) => file.size < 1 ||
+      file.size > maxImplementationFileBytes || file.name.length > 255 ||
+      !implementationFileTypes[file.name.split(".").pop()?.toLowerCase() ?? ""])) {
+      setMessage("Puedes adjuntar hasta 8 imágenes o documentos de 10 MB cada uno.");
+      return;
+    }
+    form.delete("files");
+    const draftId = draft.current ??= crypto.randomUUID();
+    const bucket = createClient().storage.from(implementationBucket);
+    setMessage("");
+
+    startTransition(async () => {
+      try {
+        const attachments: ImplementationAttachment[] = [];
+        for (const source of files) {
+          const previous = staged.current.find((item) => item.source.name === source.name &&
+            item.source.size === source.size && item.source.lastModified === source.lastModified);
+          if (previous) {
+            attachments.push(previous.file);
+            continue;
+          }
+          const path = `${userId}/${draftId}/${crypto.randomUUID()}`;
+          const contentType = implementationFileTypes[source.name.split(".").pop()?.toLowerCase() ?? ""];
+          const { error } = await bucket.upload(path, source, { contentType });
+          if (error) {
+            setMessage(`No se pudo subir “${source.name}”. Intenta de nuevo.`);
+            return;
+          }
+          const file = { path, name: source.name };
+          staged.current.push({ source, file });
+          attachments.push(file);
+        }
+        const result = await assignImplementation(draftId, form, attachments);
+        if (!result.accepted) {
+          setMessage(result.error ?? "No se pudo confirmar la asignación.");
+          return;
+        }
+        const unused = staged.current.map(({ file }) => file.path).filter((path) => !result.accepted.includes(path));
+        staged.current = [];
+        draft.current = null;
+        element.reset();
+        setServiceId("");
+        setMilestones([]);
+        setStarts("");
+        setDue("");
+        toast.success("Trabajo asignado. El responsable recibió una notificación.");
+        if (unused.length) await bucket.remove(unused);
+      } catch {
+        setMessage("No se pudo completar la operación. Intenta de nuevo.");
+      }
+    });
+  }
+
+  return <form onSubmit={handleSubmit}>
+    <fieldset disabled={pending} className="grid gap-3 md:grid-cols-2">
     <label className="text-sm">Trabajo<Input name="title" maxLength={160} required /></label>
     <label className="text-sm">Cliente y servicio
       <select name="service" className={nativeSelectClass} value={serviceId} required onChange={(event) => setServiceId(event.target.value)}>
@@ -49,9 +124,41 @@ export function AssignForm({ services, projects, people }: {
       </select>
     </label>
     <label className="text-sm md:col-span-2">Instrucciones<Textarea name="instructions" maxLength={4000} /></label>
+    <label className="text-sm md:col-span-2">Enlaces de referencia
+      <Textarea name="references" placeholder="Un enlace por línea" maxLength={24000} />
+    </label>
+    <label className="text-sm md:col-span-2">Imágenes, informes, actas y documentos
+      <Input name="files" type="file" multiple accept={Object.keys(implementationFileTypes).map((extension) => "." + extension).join(",")} />
+      <span className="text-xs text-muted-foreground">Hasta 8 archivos, 10 MB por archivo.</span>
+    </label>
+    <label className="text-sm">Inicio previsto
+      <Input name="starts" type="date" required value={starts} onChange={(event) => setStarts(event.target.value)} />
+    </label>
+    <label className="text-sm">Fecha límite de entrega
+      <Input name="due" type="date" required min={starts || undefined} value={due} onChange={(event) => setDue(event.target.value)} />
+    </label>
+    {days !== null && <p className="text-sm text-muted-foreground md:col-span-2">{days} {days === 1 ? "día calendario" : "días calendario"}</p>}
+    <fieldset className="space-y-2 md:col-span-2">
+      <legend className="mb-1 text-sm font-medium">Hitos del cronograma</legend>
+      {milestones.map((id, index) => <div key={id} className="flex flex-wrap items-end gap-2">
+        <label className="min-w-48 flex-1 text-sm">Hito {index + 1}
+          <Input name="milestoneLabel" maxLength={160} required />
+        </label>
+        <label className="text-sm">Fecha
+          <Input name="milestoneDate" type="date" min={starts || undefined} max={due || undefined} required />
+        </label>
+        <Button type="button" variant="outline" aria-label={`Quitar hito ${index + 1}`}
+          onClick={() => setMilestones((current) => current.filter((item) => item !== id))}>Quitar</Button>
+      </div>)}
+      {milestones.length < 8 && <Button type="button" variant="outline" size="sm" onClick={() => {
+        const id = crypto.randomUUID();
+        setMilestones((current) => [...current, id]);
+      }}>Agregar hito</Button>}
+    </fieldset>
     <TimeFields label="Presupuesto asignado" />
     {message && <p role="alert" className="text-sm text-destructive md:col-span-2">{message}</p>}
-    <div className="md:col-span-2"><Button disabled={pending}>{pending ? "Asignando…" : "Asignar trabajo"}</Button></div>
+    <div className="md:col-span-2"><Button disabled={pending}>{pending ? "Guardando asignación…" : "Asignar trabajo"}</Button></div>
+    </fieldset>
   </form>;
 }
 
