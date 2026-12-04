@@ -1,7 +1,14 @@
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
-import { followupAgenda, followupSideLabels, followupSides, readCommitment, type FollowupItem } from "@/lib/work/implementation-followup";
+import { ArrowUpRight, CheckCircle2, Circle, Clock3, Send } from "lucide-react";
+import { followupAgenda, followupSideLabels, followupSides, followupStatuses, followupStatusLabels, readCommitment, type FollowupItem } from "@/lib/work/implementation-followup";
 import { ReviewCommitmentButton } from "./review-button";
+
+const stageAppearance = {
+  pending: { icon: Circle, className: "bg-[#E9E1D6] text-[#0B0710]" },
+  in_progress: { icon: Clock3, className: "bg-[#E9DFFF] text-[#4B1F8C]" },
+  in_review: { icon: Send, className: "bg-[#4B1F8C] text-[#F3EFF8]" },
+  approved: { icon: CheckCircle2, className: "bg-[#0B0710] text-[#E9E1D6]" },
+};
 
 export const followupViews = [
   { key: "pendientes", label: "Tareas pendientes" },
@@ -19,22 +26,26 @@ export function FollowupBoard({ view, items, path, client, access, error, meetin
   meetingHref?: string;
 }) {
   const current = followupViews.find((tab) => tab.key === view) ?? followupViews[0];
-  const open = items.filter((item) => !item.completed);
-  const done = items.filter((item) => item.completed);
+  const groups = Object.fromEntries(followupStatuses.map((status) => [status, items.filter((item) => item.status === status)]));
   const sideLabel = (side: FollowupItem["side"]) => side === "client" ? client : followupSideLabels[side];
 
   function list(rows: FollowupItem[]) {
-    return <ul className="divide-y divide-border border-y border-border">
+    return <ul className="grid gap-3">
       {rows.map((item) => {
         const { owner, text } = readCommitment(item.item);
         const mayReview = access === "admin" || access === "client" && item.side === "client";
-        return <li key={`${item.publication_id}-${item.side}-${item.item_hash}`} className="flex flex-wrap items-start justify-between gap-3 py-4">
-          <div className="min-w-0 flex-1 basis-56">
+        const { icon: Icon, className } = stageAppearance[item.status];
+        return <li key={`${item.publication_id}-${item.side}-${item.item_hash}`} className="min-w-0 space-y-3 border border-border bg-card p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold text-primary">{sideLabel(item.side)}{owner && <> · {owner}</>}</p>
-            <p className="mt-1 break-words text-sm font-medium">{text}</p>
-            <p className="mt-1 break-words text-xs text-muted-foreground">{item.source_title}{item.completed && " · Cumplido"}</p>
+            <span className={`inline-flex items-center gap-1.5 px-2 py-1 text-xs font-semibold ${className}`}><Icon aria-hidden className="size-3.5" />{followupStatusLabels[item.status]}</span>
           </div>
-          {mayReview && <ReviewCommitmentButton publicationId={item.publication_id} side={item.side} hash={item.item_hash} completed={item.completed} />}
+          <p className="break-words text-sm font-semibold leading-relaxed first-letter:uppercase sm:text-base">{text}</p>
+          <p className="break-words text-xs text-muted-foreground">{item.source_title}</p>
+          {item.feedback && <p className="whitespace-pre-wrap break-words border-l-2 border-primary bg-muted p-3 text-xs">
+            <strong className="block">Observación de revisión</strong>{item.feedback}
+          </p>}
+          {mayReview && <ReviewCommitmentButton key={item.status} item={item} administrator={access === "admin"} />}
         </li>;
       })}
     </ul>;
@@ -73,11 +84,21 @@ export function FollowupBoard({ view, items, path, client, access, error, meetin
             </section>;
           })}
         </div> : <>
-          {open.length ? list(open) : <p className="text-sm text-muted-foreground">Todos los compromisos están cumplidos.</p>}
-          {done.length > 0 && <details>
-            <summary className="cursor-pointer text-sm font-semibold text-primary">Ver cumplidos ({done.length})</summary>
-            <div className="mt-3">{list(done)}</div>
-          </details>}
+          <div className="grid grid-cols-2 gap-px border border-[#0B0710] bg-[#514959] text-[#E9E1D6] sm:grid-cols-4">
+            {followupStatuses.map((status) => {
+              const Icon = stageAppearance[status].icon;
+              return <a key={status} href={`#estado-${status}`} className="bg-[#0B0710] p-4 transition-colors hover:bg-[#2A1450] sm:p-5">
+                <span className="flex items-center gap-2 text-xs font-semibold"><Icon aria-hidden className="size-4 text-[#BDA5FF]" />{followupStatusLabels[status]}</span>
+                <span className="mt-2 block font-display text-4xl tabular-nums">{groups[status].length}</span>
+              </a>;
+            })}
+          </div>
+          <div className="grid items-start gap-6 lg:grid-cols-2">
+            {followupStatuses.map((status) => <section key={status} id={`estado-${status}`} className="min-w-0 scroll-mt-6 space-y-3 border-t border-border pt-4">
+              <h2 className="font-display text-2xl uppercase">{followupStatusLabels[status]}</h2>
+              {groups[status].length ? list(groups[status]) : <p className="text-sm text-muted-foreground">Sin tareas en este estado.</p>}
+            </section>)}
+          </div>
         </>}
   </section>;
 }

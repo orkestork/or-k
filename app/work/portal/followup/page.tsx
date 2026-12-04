@@ -13,7 +13,7 @@ export default async function PortalFollowup({ searchParams }: { searchParams: P
   const supabase = await createClient();
   const [client, results] = await Promise.all([
     getClient(me.clientId),
-    supabase.rpc("work_implementation_followup", { target_client: me.clientId }),
+    supabase.rpc("work_implementation_followup_status", { target_client: me.clientId }),
   ]);
   return <FollowupBoard view={vista} items={(results.data ?? []) as FollowupItem[]} client={client?.name ?? "Cliente"}
     path="/work/portal/followup" access="client" error={Boolean(results.error)} />;

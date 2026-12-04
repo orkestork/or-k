@@ -47,7 +47,7 @@ export default async function MeetingsPage({ searchParams }: {
     list.order("scheduled_at", { ascending: false }).limit(100),
     followupQuery,
     canManage ? supabase.from("work_implementation_services").select("id,client_id,name").order("name") : null,
-    continuityId ? supabase.rpc("work_implementation_followup", { target_client: continuityId }) : null,
+    continuityId ? supabase.rpc("work_implementation_followup_status", { target_client: continuityId }) : null,
     ...statuses.map(([status]) => {
       let query = meetingsTable().select("id", { count: "exact", head: true });
       if (projectId) query = query.eq("project_id", projectId);

@@ -6,6 +6,12 @@ export const followupSideLabels: Record<FollowupSide, string> = {
   client: "Cliente", ork: "O R-K", joint: "Ambas partes",
 };
 
+export const followupStatuses = ["pending", "in_progress", "in_review", "approved"] as const;
+export type FollowupStatus = typeof followupStatuses[number];
+export const followupStatusLabels: Record<FollowupStatus, string> = {
+  pending: "Pendiente", in_progress: "En curso", in_review: "Por aprobar", approved: "Aprobado",
+};
+
 export type FollowupItem = {
   publication_id: string;
   side: FollowupSide;
@@ -15,6 +21,8 @@ export type FollowupItem = {
   published_at: string;
   completed: boolean;
   reviewed_at: string | null;
+  status: FollowupStatus;
+  feedback: string | null;
 };
 
 export function readCommitment(item: string) {
@@ -25,11 +33,13 @@ export function readCommitment(item: string) {
 export function followupAgenda(items: FollowupItem[], now = Date.now()) {
   const recentlyCompleted = (item: FollowupItem) => Boolean(item.completed && item.reviewed_at &&
     Date.parse(item.reviewed_at) >= now - 7 * 86_400_000);
-  const pending = items.filter((item) => !item.completed);
+  const pending = items.filter((item) => !item.completed && item.status !== "in_review");
+  const awaiting = items.filter((item) => item.status === "in_review");
   const checked = items.filter(recentlyCompleted);
   const sections = [
     { title: "1. Revisar compromisos pendientes", entries: pending },
-    { title: "2. Confirmar los compromisos completados en los últimos siete días", entries: checked },
+    { title: "2. Revisar los compromisos por aprobar", entries: awaiting },
+    { title: "3. Confirmar los compromisos aprobados en los últimos siete días", entries: checked },
   ];
   const blocks = sections.map(({ title, entries }) => {
     const lines = followupSides.flatMap((side) => entries.filter((item) => item.side === side)
@@ -38,7 +48,7 @@ export function followupAgenda(items: FollowupItem[], now = Date.now()) {
         return `• ${followupSideLabels[side]}${owner ? ` (${owner})` : ""}: ${text}`;
       }));
     if (!lines.length) return title + "\nSin compromisos para revisar en este bloque.";
-    const budget = 3600;
+    const budget = 2350;
     const shown: string[] = [];
     let used = 0;
     for (const line of lines) {
@@ -49,5 +59,5 @@ export function followupAgenda(items: FollowupItem[], now = Date.now()) {
     if (shown.length < lines.length) shown.push(`Consultar otros ${lines.length - shown.length} compromisos en Seguimiento.`);
     return [title, ...shown].join("\n");
   });
-  return [...blocks, "3. Acordar responsables, fechas y próximos pasos."].join("\n\n");
+  return [...blocks, "4. Acordar responsables, fechas y próximos pasos."].join("\n\n");
 }

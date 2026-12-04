@@ -1,23 +1,52 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { ArrowUpRight, Check, Play } from "lucide-react";
 import { Button } from "@/components/work/ui/button";
-import type { FollowupSide } from "@/lib/work/implementation-followup";
+import { Textarea } from "@/components/work/ui/textarea";
+import type { FollowupItem, FollowupStatus } from "@/lib/work/implementation-followup";
 import { reviewCommitment } from "./actions";
 
-export function ReviewCommitmentButton({ publicationId, side, hash, completed }: {
-  publicationId: string; side: FollowupSide; hash: string; completed: boolean;
-}) {
+export function ReviewCommitmentButton({ item, administrator }: { item: FollowupItem; administrator: boolean }) {
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
-  return <div className="space-y-1">
-    <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => {
-      setMessage(null);
-      startTransition(async () => {
-        try { setMessage(await reviewCommitment(publicationId, side, hash, !completed)); }
-        catch { setMessage("No se pudo confirmar el cambio. Intenta de nuevo."); }
-      });
-    }}>{pending ? "Guardando…" : completed ? "Reabrir" : "Marcar cumplido"}</Button>
-    {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
+  const [returning, setReturning] = useState(false);
+
+  function change(to: FollowupStatus, note = "") {
+    setMessage(null);
+    startTransition(async () => {
+      try {
+        const error = await reviewCommitment(item.publication_id, item.side, item.item_hash, item.status, to, note);
+        setMessage(error);
+        if (!error) setReturning(false);
+      } catch { setMessage("No se pudo confirmar el cambio. Intenta de nuevo."); }
+    });
+  }
+
+  if (!administrator && (item.status === "in_review" || item.status === "approved")) return null;
+
+  return <div className="space-y-2">
+    <div className="flex flex-wrap items-center gap-2">
+      {item.status === "pending" && <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => change("in_progress")}>
+        <Play aria-hidden /> Iniciar
+      </Button>}
+      {(item.status === "pending" || item.status === "in_progress") && <Button type="button" size="sm" disabled={pending} onClick={() => change("in_review")}>
+        Enviar a revisión <ArrowUpRight aria-hidden />
+      </Button>}
+      {item.status === "in_review" && <>
+        <Button type="button" size="sm" disabled={pending} onClick={() => change("approved")}><Check aria-hidden /> Aprobar</Button>
+        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setReturning(!returning)} aria-expanded={returning}>Devolver</Button>
+      </>}
+      {item.status === "approved" && <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => change("in_progress")}>Reabrir</Button>}
+    </div>
+    {returning && <form className="space-y-2" onSubmit={(event) => {
+      event.preventDefault();
+      change("in_progress", String(new FormData(event.currentTarget).get("feedback") ?? "").trim());
+    }}>
+      <label className="block text-xs font-medium">Observación <Textarea name="feedback" required maxLength={1000} rows={2} /></label>
+      <Button size="sm" type="submit" disabled={pending}>Confirmar devolución</Button>
+    </form>}
+    {pending && <p role="status" className="text-xs text-muted-foreground">Guardando…</p>}
+    {message && <p role="alert" className="text-xs text-destructive">{message}</p>}
   </div>;
 }

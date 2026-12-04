@@ -17,7 +17,7 @@ export default async function ClientFollowup({ params, searchParams }: {
   if (!session) notFound();
   const [client, results] = await Promise.all([
     getClient(id),
-    session.supabase.rpc("work_implementation_followup", { target_client: id }),
+    session.supabase.rpc("work_implementation_followup_status", { target_client: id }),
   ]);
   if (!client) notFound();
   const clientPath = "/work/clients/" + id;
