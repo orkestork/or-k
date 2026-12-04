@@ -10,6 +10,9 @@ import { Card } from "@/components/work/ui/card";
 import { Progress } from "@/components/work/ui/progress";
 import { EmptyState } from "@/components/work/shared/empty-state";
 import { PersonAvatar } from "@/components/work/shared/people";
+import { ImplementationBalanceOverview } from "./implementation/balance-overview";
+import { LiveImplementationBalance } from "./implementation/live-balance";
+import { getPortalImplementationPlans } from "./implementation/plan-data";
 import { clientActivity, clientProgress, clientStage, clientStatus } from "@/components/work/portal/client-status";
 
 export const metadata: Metadata = { title: "Tu proyecto · O R-K" };
@@ -21,9 +24,9 @@ const today = () => new Date().toLocaleDateString("en-CA");
 
 export default async function PortalHome() {
   const [all, me, projects, users] = await Promise.all([getRequests(), getMe(), getProjects(), getUsers()]);
-  const [client, docs] = me?.clientId
-    ? await Promise.all([getClient(me.clientId), getClientDocs(me.clientId)])
-    : [null, []];
+  const [client, docs, implementation] = me?.clientId
+    ? await Promise.all([getClient(me.clientId), getClientDocs(me.clientId), getPortalImplementationPlans(me.clientId)])
+    : [null, [], null];
   const requests = all
     .filter((r) => r.state !== "archived")
     .sort((a, b) => startOf(a).localeCompare(startOf(b)) || a.id.localeCompare(b.id));
@@ -43,24 +46,53 @@ export default async function PortalHome() {
 
   const feed = buildFeed(requests).slice(0, 8);
   const manager = userById(client?.accountManagerId);
-  const activeProjects = projects.filter((p) => p.status !== "closed" && requests.some((r) => r.projectId === p.id));
+  const activeProjects = projects.filter((p) => p.status !== "closed");
+  const projectsWithRequests = activeProjects.filter((p) => requests.some((r) => r.projectId === p.id));
+  const projectsWithoutRequests = activeProjects.filter((p) => !requests.some((r) => r.projectId === p.id));
+  const hasPlans = Boolean(implementation?.plans.length);
+  const overview = <>
+    <Greeting name={me?.name ?? ""} clientName={client?.name ?? ""} />
+    {me?.clientId && <LiveImplementationBalance clientId={me.clientId} />}
+    {implementation?.unavailable && <p role="alert" className="text-sm text-muted-foreground">El saldo de implementación no está disponible.</p>}
+    {implementation && hasPlans && <ImplementationBalanceOverview plans={implementation.plans} />}
+  </>;
+  const projectCards = projectsWithoutRequests.length ? (
+    <section className="space-y-3">
+      <h2 className="text-xl font-semibold tracking-tight">Tus proyectos</h2>
+      <div className="grid gap-3 md:grid-cols-2">
+        {projectsWithoutRequests.map((project) => <Card key={project.id} className="gap-2 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold">{project.name}</h3>
+            <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+              {project.status === "active" ? "En curso" : "En pausa"}
+            </span>
+          </div>
+          <p className="text-sm text-muted-foreground">{day(`${project.startDate}T12:00:00`)} – {day(`${project.targetDate}T12:00:00`)}</p>
+          {hasPlans && <Link href="/work/portal/implementation" className="inline-flex items-center gap-1.5 self-start text-sm text-primary hover:underline">
+            Consultar implementación <ArrowRight aria-hidden className="size-4" />
+          </Link>}
+        </Card>)}
+      </div>
+    </section>
+  ) : null;
 
   if (!requests.length) {
     return (
       <div className="flex flex-col gap-6">
-        <Greeting name={me?.name ?? ""} clientName={client?.name ?? ""} />
-        <EmptyState
+        {overview}
+        {projectCards}
+        {!hasPlans && !activeProjects.length && !implementation?.unavailable && <EmptyState
           icon={Inbox}
           title="Todavía no hay trabajo en curso"
           description="Aquí verás el avance de tus proyectos en cuanto el equipo de O R-K los comparta contigo."
-        />
+        />}
       </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-8">
-      <Greeting name={me?.name ?? ""} clientName={client?.name ?? ""} />
+      {overview}
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -105,9 +137,11 @@ export default async function PortalHome() {
       ) : null}
 
       {/* Projects + phases */}
-      {activeProjects.map((p) => (
+      {projectsWithRequests.map((p) => (
         <ProjectBlock key={p.id} project={p} requests={requests.filter((r) => r.projectId === p.id)} lead={userById(p.leadId)} />
       ))}
+
+      {projectCards}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
         {/* Feed */}

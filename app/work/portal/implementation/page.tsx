@@ -6,19 +6,10 @@ import { implementationDate, implementationDuration } from "@/lib/work/implement
 import { PageHeader } from "@/components/work/shared/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/work/ui/card";
 
-export const metadata: Metadata = { title: "Implementación · Portal O R-K" };
+import { getPortalImplementationPlans, portalPlanPeriod, portalPlanUsage } from "./plan-data";
+import { LiveImplementationBalance } from "./live-balance";
 
-type Balance = {
-  id: string;
-  name: string;
-  monthly_minutes: number;
-  monthly_minimum_minutes: number;
-  period_minutes: number | null;
-  starts_on: string | null;
-  ends_on: string | null;
-  used_seconds: number;
-  period_used_seconds: number;
-};
+export const metadata: Metadata = { title: "Implementación · Portal O R-K" };
 
 type Publication = {
   id: string;
@@ -35,32 +26,26 @@ export default async function PortalImplementation() {
   if (!me?.active || me.role !== "client" || !me.clientId) redirect("/work/portal");
   const supabase = await createClient();
   const [plan, publications] = await Promise.all([
-    supabase.rpc("work_implementation_plan_balance", { target_client: me.clientId }),
+    getPortalImplementationPlans(me.clientId),
     supabase.from("work_implementation_publications")
       .select("id,title,summary,meeting_id,responsibilities,reference_urls,published_at")
       .eq("client_id", me.clientId).order("published_at", { ascending: false }),
   ]);
 
-  const plans = (plan.data ?? []) as Balance[];
+  const plans = plan.plans;
   const results = (publications.data ?? []) as Publication[];
-  const now = new Date();
-  const month = new Intl.DateTimeFormat("es-CO", { month: "long", year: "numeric", timeZone: "America/Bogota" }).format(now);
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(now);
+  const { month, today } = portalPlanPeriod();
 
   return <div className="space-y-6">
+    <LiveImplementationBalance clientId={me.clientId} />
     <PageHeader title="Implementación" description="Consulta tus horas, los resultados compartidos y las responsabilidades de tu equipo." />
     <section aria-label="Consumo de horas" className="space-y-3">
       <h2 className="text-lg font-semibold">Consumo de horas · {month}</h2>
-      {plan.error ? <p role="alert" className="text-sm text-muted-foreground">El saldo de horas no está disponible.</p>
+      {plan.unavailable ? <p role="alert" className="text-sm text-muted-foreground">El saldo de horas no está disponible.</p>
         : !plans.length ? <p className="text-sm text-muted-foreground">Tu cuenta aún no tiene un plan de horas.</p>
         : <div className="grid gap-3 md:grid-cols-2">
           {plans.map((item) => {
-            const used = Math.round(item.used_seconds / 60);
-            const totalUsed = Math.round(item.period_used_seconds / 60);
-            const periodRemaining = item.period_minutes === null ? null : item.period_minutes - totalUsed;
-            const active = !item.starts_on || !item.ends_on || (today >= item.starts_on && today <= item.ends_on);
-            const monthlyRemaining = item.monthly_minutes - used;
-            const available = active ? Math.max(0, Math.min(monthlyRemaining, periodRemaining ?? monthlyRemaining)) : 0;
+            const { used, totalUsed, periodRemaining, active, monthlyRemaining, available } = portalPlanUsage(item, today);
             return <Card key={item.id}>
               <CardHeader><CardTitle>{item.name}</CardTitle></CardHeader>
               <CardContent className="space-y-2 text-sm">
