@@ -525,6 +525,9 @@ export async function getCalendar(): Promise<CalendarEvent[]> {
       title: e.title,
       clientId: e.client_id ?? "",
       requestId: e.request_id ?? undefined,
+      hasTime: Boolean(e.has_time),
+      location: e.location || undefined,
+      notes: e.notes || undefined,
     })),
   ];
   return all.sort((a, b) => +new Date(a.date) - +new Date(b.date));
@@ -1613,13 +1616,19 @@ export async function createCalendarEvent(input: {
   kind: CalendarEvent["kind"];
   title: string;
   clientId: string | null;
+  hasTime: boolean;
+  location: string;
+  notes: string;
 }) {
   if (!supabaseConfigured) throw new Error("Requiere Supabase");
   const me = await requireMe();
   const supabase = await sb();
   check(
     await supabase.from("calendar_events").insert({
-      date: new Date(`${input.date}T09:00:00`).toISOString(),
+      date: input.date,
+      has_time: input.hasTime,
+      location: input.location,
+      notes: input.notes,
       kind: input.kind,
       title: input.title,
       client_id: input.clientId,

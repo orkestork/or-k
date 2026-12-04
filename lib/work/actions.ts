@@ -502,11 +502,26 @@ export async function createEventAction(_prev: FormState, fd: FormData): Promise
   const title = text(fd, "title");
   const date = text(fd, "date");
   if (!title || !date) return { error: "Título y fecha son obligatorios." };
+  const time = text(fd, "time");
+  const location = text(fd, "location");
+  const notes = text(fd, "notes");
+  const kind = text(fd, "kind") || "meeting";
+  const dateTime = new Date(date + "T" + (time || "12:00") + ":00-05:00");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(dateTime.getTime()) ||
+    new Date(date + "T12:00:00Z").toISOString().slice(0, 10) !== date ||
+    (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) ||
+    !["meeting", "delivery", "publish", "campaign", "deadline"].includes(kind) ||
+    title.length > 160 || location.length > 500 || notes.length > 2000) {
+    return { error: "Revisa la fecha, la hora y los datos del evento." };
+  }
   try {
     await createCalendarEvent({
       title,
-      date,
-      kind: (text(fd, "kind") || "meeting") as CalendarEvent["kind"],
+      date: dateTime.toISOString(),
+      hasTime: Boolean(time),
+      location,
+      notes,
+      kind: kind as CalendarEvent["kind"],
       clientId: text(fd, "clientId") || null,
     });
   } catch (e) {

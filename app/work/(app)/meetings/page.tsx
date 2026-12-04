@@ -22,7 +22,7 @@ const statuses = [
 ] as const;
 
 export default async function MeetingsPage({ searchParams }: {
-  searchParams: Promise<{ project?: string; status?: string; followup?: string; seguimiento?: string }>;
+  searchParams: Promise<{ project?: string; status?: string; followup?: string; seguimiento?: string; nuevo?: string; titulo?: string; fecha?: string; hora?: string; cliente?: string }>;
 }) {
   const [session, filters] = await Promise.all([meetingSession(), searchParams]);
   const header = <PageHeader title="Horas de implementación" description="Programa y consulta reuniones por cuenta y proyecto."
@@ -78,6 +78,12 @@ export default async function MeetingsPage({ searchParams }: {
     projectId: continuityProjects[0].id,
     agenda: followupAgenda((continuityTasks.data ?? []) as FollowupItem[]),
   } : undefined;
+  const calendarDraft = canManage && filters.nuevo === "1" ? {
+    title: typeof filters.titulo === "string" ? filters.titulo.slice(0, 160) : "",
+    scheduled: /^\d{4}-\d{2}-\d{2}$/.test(filters.fecha ?? "") && /^([01]\d|2[0-3]):[0-5]\d$/.test(filters.hora ?? "")
+      ? filters.fecha + "T" + filters.hora : "",
+    projectId: activeProjects.find((project) => project.clients.id === filters.cliente)?.id ?? "",
+  } : undefined;
   const rows = meetings.data as unknown as {
     id: string; title: string; scheduled_at: string; started_at: string | null; ended_at: string | null;
     projects: { name: string; clients: { name: string } | null } | null;
@@ -96,8 +102,8 @@ export default async function MeetingsPage({ searchParams }: {
         ))}
       </div>
       {continuityId && !continuity && !followup && <p role="alert" className="mt-4 text-sm text-destructive">No se pudo preparar la agenda. Comprueba el acceso y que la cuenta tenga un proyecto activo.</p>}
-      {canManage && <MeetingSetup key={followupId ?? continuityId ?? "new"} projects={continuity ? continuityProjects : activeProjects}
-        continuity={continuity}
+      {canManage && <MeetingSetup key={followupId ?? continuityId ?? (calendarDraft ? JSON.stringify(calendarDraft) : "new")} projects={continuity ? continuityProjects : activeProjects}
+        continuity={continuity} calendarDraft={calendarDraft}
         services={implementationServices?.data ?? []} servicesUnavailable={Boolean(implementationServices?.error)}
         followup={followup} invalidFollowup={Boolean(followupId && !followup)} />}
       <form className="my-5 flex flex-wrap items-end gap-3">

@@ -185,8 +185,8 @@ function EventLabel({ event, client, className, prefix, suffix, showClient }: {
 }) {
   const { dot, label } = KIND_META[event.kind];
   const dateRange = event.first === event.last ? shortDate(event.last) : `${shortDate(event.first)} – ${shortDate(event.last)}`;
-  const time = event.meetingId ? meetingTime.format(new Date(event.date)) : null;
-  const title = [event.title, client?.name, label, dateRange, time].filter(Boolean).join(" · ");
+  const time = event.meetingId || event.hasTime ? meetingTime.format(new Date(event.date)) : null;
+  const title = [event.title, client?.name, label, dateRange, time, event.location].filter(Boolean).join(" · ");
   const classes = cn("flex min-w-0 items-center gap-1.5 rounded-md border text-foreground", className);
   const content = (
     <>
@@ -200,6 +200,15 @@ function EventLabel({ event, client, className, prefix, suffix, showClient }: {
     </>
   );
   const href = event.meetingId ? `/work/meetings/${event.meetingId}` : event.requestId ? `/work/requests/${event.requestId}` : null;
+  if (showClient && !href && (event.location || event.notes)) {
+    return <details className="min-w-0">
+      <summary title={title} className={cn(classes, "cursor-pointer list-none")}>{content}</summary>
+      <div className="mt-1 space-y-1 border-l border-border px-2 py-1 text-xs text-muted-foreground">
+        {event.location && <p className="break-words">{event.location}</p>}
+        {event.notes && <p className="whitespace-pre-wrap break-words">{event.notes}</p>}
+      </div>
+    </details>;
+  }
   return href ? (
     <Link href={href} title={title} aria-label={title} className={cn(classes, "hover:underline")}>{content}</Link>
   ) : (

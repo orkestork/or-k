@@ -62,21 +62,22 @@ function ParticipantFields({ side, title }: { side: ParticipantSide; title: stri
   </fieldset>;
 }
 
-export function MeetingSetup({ projects, followup, invalidFollowup, services, servicesUnavailable, continuity }: {
+export function MeetingSetup({ projects, followup, invalidFollowup, services, servicesUnavailable, continuity, calendarDraft }: {
   projects: Project[]; followup: Followup | null; invalidFollowup: boolean;
   services: { id: string; client_id: string; name: string }[];
   servicesUnavailable: boolean;
+  calendarDraft?: { title: string; scheduled: string; projectId: string };
   continuity?: { projectId: string; agenda: string };
 }) {
   const [message, action, pending] = useActionState(createMeeting, null);
   const [minutes, setMinutes] = useState("30");
-  const [projectId, setProjectId] = useState(followup?.project.id ?? continuity?.projectId ?? "");
+  const [projectId, setProjectId] = useState(followup?.project.id ?? continuity?.projectId ?? calendarDraft?.projectId ?? "");
   const [modality, setModality] = useState("online");
   const project = followup?.project ?? projects.find(({ id }) => id === projectId);
   const clientServices = services.filter((service) => service.client_id === project?.clients.id);
   const heading = followup || continuity ? "Preparar próxima reunión" : "Nueva reunión";
 
-  return <details className="group my-6 overflow-hidden rounded-xl border border-border bg-card" open={Boolean(followup || invalidFollowup || continuity)}>
+  return <details className="group my-6 overflow-hidden rounded-xl border border-border bg-card" open={Boolean(followup || invalidFollowup || continuity || calendarDraft)}>
     <summary className="flex cursor-pointer list-none items-center justify-between gap-4 bg-[#0B0710] px-5 py-5 text-[#F3EFF8] marker:hidden sm:px-7">
       <div className="min-w-0">
         <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[.22em] text-[#BDA5FF]">
@@ -102,7 +103,7 @@ export function MeetingSetup({ projects, followup, invalidFollowup, services, se
         }}>
           <fieldset className="grid min-w-0 gap-4 md:grid-cols-2">
             <legend className="mb-3 text-lg font-semibold">Datos de la reunión</legend>
-            <label className={label}>Título<input name="title" defaultValue={followup ? ("Seguimiento de " + followup.title).slice(0, 200) : continuity ? "Seguimiento de implementación" : undefined} required maxLength={200} className={input} /></label>
+            <label className={label}>Título<input name="title" defaultValue={followup ? ("Seguimiento de " + followup.title).slice(0, 200) : continuity ? "Seguimiento de implementación" : calendarDraft?.title} required maxLength={200} className={input} /></label>
             {followup ? <div className={label}>
               <p>Cuenta y proyecto</p><p className={input}>{followup.project.clients.name} · {followup.project.name}</p>
               <input type="hidden" name="followup" value={followup.id} />
@@ -124,7 +125,7 @@ export function MeetingSetup({ projects, followup, invalidFollowup, services, se
               <option value="online">Virtual</option><option value="in_person">Presencial</option>
             </select></label>
             <label className={label}>{modality === "online" ? "Enlace de la reunión" : "Lugar de la reunión"}<input name="location" maxLength={1000} className={input} /></label>
-            <label className={label}>Fecha y hora de Bogotá<input name="scheduled" type="datetime-local" className={input} /></label>
+            <label className={label}>Fecha y hora de Bogotá<input name="scheduled" type="datetime-local" defaultValue={calendarDraft?.scheduled} className={input} /></label>
             <div className="space-y-2 md:col-span-2">
               <label className={label}>Duración en minutos
                 <input name="minutes" type="number" value={minutes} onChange={(event) => setMinutes(event.target.value)} min={1} max={1440} required className={input + " ml-3 mt-0 max-w-24"} />

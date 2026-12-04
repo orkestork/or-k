@@ -491,6 +491,9 @@ export interface CalendarEvent {
   clientId: string;
   requestId?: string;
   meetingId?: string;
+  hasTime?: boolean;
+  location?: string;
+  notes?: string;
   /** First day (YYYY-MM-DD) when the event spans several days, ending on `date`. */
   start?: string | null;
 }
