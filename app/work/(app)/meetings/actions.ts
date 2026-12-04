@@ -14,6 +14,22 @@ function field(form: FormData, name: string) {
 }
 
 export async function createMeeting(_previous: string | null, form: FormData): Promise<string | null> {
+  return saveMeeting(form, false);
+}
+
+export async function createQuickVideoCall(_previous: string | null, form: FormData): Promise<string | null> {
+  const meeting = new FormData();
+  meeting.set("project", field(form, "project"));
+  meeting.set("title", field(form, "title") || "Videollamada rápida");
+  meeting.set("kind", "seguimiento");
+  meeting.set("when", "now");
+  meeting.set("minutes", "30");
+  meeting.set("modality", "online");
+  meeting.set("internal_video", "on");
+  return saveMeeting(meeting, true);
+}
+
+async function saveMeeting(form: FormData, startNow: boolean): Promise<string | null> {
   const session = await meetingSession(true);
   if (!session) redirect(meetingsPath);
   const followup = field(form, "followup");
@@ -78,10 +94,15 @@ export async function createMeeting(_previous: string | null, form: FormData): P
   revalidatePath(meetingsPath);
   revalidatePath("/work/calendar");
   if (internalVideo) revalidatePath("/work/portal/reuniones");
+  if (startNow) {
+    const command = new FormData();
+    command.set("command", "start");
+    return changeMeeting(data.id, command);
+  }
   redirect(meetingsPath + "/" + data.id);
 }
 
-export async function changeMeeting(id: string, form: FormData) {
+export async function changeMeeting(id: string, form: FormData): Promise<never> {
   const session = await meetingSession(true);
   if (!session) redirect(meetingsPath);
   const path = meetingsPath + "/" + id;
@@ -107,6 +128,9 @@ export async function changeMeeting(id: string, form: FormData) {
   revalidatePath(meetingsPath);
   revalidatePath("/work/calendar");
   revalidatePath(path);
+  if (!error && command === "start" && meeting?.internal_video) {
+    revalidatePath("/work/portal/reuniones");
+  }
   if (!error && command === "end") {
     const closed = !meeting?.internal_video || await closeVideoRoom(id);
     revalidatePath("/work/clients/[id]", "page");
