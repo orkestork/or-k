@@ -58,6 +58,17 @@ export type CostLine = { label: string; amount: number; hint?: string };
  * payroll taxes and benefits. Contractors: the fee, with the social security
  * they must pay themselves (40% IBC) shown for reference.
  */
+/** One fund's monthly contribution in the PILA form, unrounded. */
+export type PilaPart = { label: string; amount: number };
+
+/**
+ * What the PILA form charges for `days` worked (30-day month): each fund's
+ * contribution is prorated and rounded up to the next $100, as the operators do.
+ */
+export function pilaAmount(parts: PilaPart[], days: number) {
+  return parts.reduce((a, p) => a + Math.ceil((p.amount * Math.min(30, days)) / 30 / 100) * 100, 0);
+}
+
 export function monthlyCost(
   p: Pick<HrProfile, "contractType" | "salary" | "salaryPeriod" | "arlRiskLevel" | "transportAllowance" | "paysOwnSocialSecurity"> &
     Partial<Pick<HrProfile, "bonus">>,
@@ -77,7 +88,7 @@ export function monthlyCost(
       company: fee,
       employeeNet: fee,
       /** Paid through the PILA social-security form: none, contractors pay their own. */
-      socialSecurity: 0,
+      socialSecurity: [] as PilaPart[],
       reference: p.paysOwnSocialSecurity
         ? [{ label: "Seguridad social que paga el contratista (≈40% IBC)", amount: Math.round(own) }]
         : [],
@@ -97,7 +108,10 @@ export function monthlyCost(
       ],
       company: Math.round(base + health + arl),
       employeeNet: base,
-      socialSecurity: Math.round(health + arl),
+      socialSecurity: [
+        { label: "Salud", amount: health },
+        { label: "ARL", amount: arl },
+      ] as PilaPart[],
       reference: [],
     };
   }
@@ -131,13 +145,18 @@ export function monthlyCost(
 
   const solidarity = ibc >= 4 * smmlv ? 0.01 : 0;
   const deductions = ibc * (0.04 + 0.04 + solidarity);
-  const PILA = /^(Salud empleador|Pensión empleador|ARL|Caja de compensación|ICBF)/;
   return {
     kind: "employee" as const,
     lines,
     company: lines.reduce((a, l) => a + l.amount, 0),
-    /** Paid through the PILA form: employer contributions plus what is withheld from the person. */
-    socialSecurity: lines.filter((l) => PILA.test(l.label)).reduce((a, l) => a + l.amount, 0) + Math.round(deductions),
+    /** Paid through the PILA form, by fund: employer contributions plus what is withheld from the person. */
+    socialSecurity: [
+      { label: "Salud", amount: ibc * ((exempt ? 0 : 0.085) + 0.04) },
+      { label: "Pensión", amount: ibc * (0.12 + 0.04 + solidarity) },
+      { label: "ARL", amount: ibc * risk },
+      { label: "Caja de compensación", amount: salary * 0.04 },
+      ...(exempt ? [] : [{ label: "ICBF y SENA", amount: salary * 0.05 }]),
+    ] as PilaPart[],
     employeeNet: Math.round(withTransport + freeBonus - deductions),
     reference: [
       { label: `Descuentos al empleado: salud 4% + pensión 4%${solidarity ? " + FSP 1%" : ""}`, amount: Math.round(deductions) },

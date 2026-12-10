@@ -19,7 +19,7 @@ import {
   getUsers,
 } from "@/lib/work/data";
 import { editsFinance, seesFinance } from "@/lib/work/people";
-import { monthlyCost } from "@/lib/work/payroll";
+import { days360, monthlyCost, pilaAmount, type PilaPart } from "@/lib/work/payroll";
 import {
   APP_STATUS_LABEL,
   appsMonth,
@@ -138,10 +138,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     file: (typeof files)[number];
     full: number;
     net: number;
-    ss: number;
+    ss: PilaPart[];
     fullNoBonus: number;
     netNoBonus: number;
-    ssNoBonus: number;
+    ssNoBonus: PilaPart[];
   }[];
   /** Payroll of a month, prorated by the days each person is hired in it. */
   const payrollFor = (m: string) => {
@@ -162,7 +162,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           days: worked,
           cost: Math.round((full * worked) / days),
           monthNet: Math.round((net * worked) / days),
-          monthSs: Math.round((ss * worked) / days),
+          // The PILA form counts days on a 30-day month.
+          monthSs: pilaAmount(ss, days360(from, to)),
           noBonus: joined && x.full !== x.fullNoBonus,
           partial: worked < days,
         };
