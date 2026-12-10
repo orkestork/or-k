@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Client, Project } from "@/types/work/domain";
-import type { FinIncome } from "@/lib/work/data";
+import type { FinExpense, FinIncome } from "@/lib/work/data";
 import {
   deleteExpenseAction,
   deleteIncomeAction,
@@ -14,7 +14,7 @@ import {
   saveIncomeAction,
   saveRecurringCostAction,
 } from "@/lib/work/actions";
-import { FIN_CATEGORIES, FREQ_LABEL, type Frequency, type Recurring } from "@/lib/work/finance";
+import { FIN_CATEGORIES, FREQ_LABEL, PILA_VENDOR, pilaDescription, type Frequency, type Recurring } from "@/lib/work/finance";
 import { uploadToWork } from "@/lib/work/upload";
 import { Button } from "@/components/work/ui/button";
 import { Input } from "@/components/work/ui/input";
@@ -503,6 +503,71 @@ export function MarkPaidButton({ income }: { income: FinIncome }) {
       ) : null}
       <ConfirmPaymentButton income={income} />
     </>
+  );
+}
+
+/** Confirm that the social-security form (PILA) of a month was paid, or undo it. */
+export function PilaPaidButton({ period, amount, paid }: { period: string; amount: number; paid: FinExpense | null }) {
+  const { pending, run } = useRun();
+  const [open, setOpen] = useState(false);
+  const [paidOn, setPaidOn] = useState(today());
+  const [value, setValue] = useState(amount);
+  if (paid)
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        className="h-7 px-2 text-xs text-muted-foreground"
+        disabled={pending}
+        title="Volver a dejarla pendiente"
+        onClick={() => run(() => deleteExpenseAction(paid.id), "Planilla desmarcada")}
+      >
+        Deshacer
+      </Button>
+    );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={pending}>
+          <Check className="size-3.5" /> Confirmar pago
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="flex w-64 flex-col gap-3 p-3 text-sm">
+        <p className="font-medium">¿Ya se pagó la planilla?</p>
+        <div className="grid gap-1.5">
+          <Label htmlFor={`pila-value-${period}`}>Valor pagado</Label>
+          <MoneyInput id={`pila-value-${period}`} value={value} onChange={setValue} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor={`pila-date-${period}`}>Fecha de pago</Label>
+          <Input id={`pila-date-${period}`} type="date" value={paidOn} max={today()} onChange={(e) => setPaidOn(e.target.value)} />
+        </div>
+        <Button
+          size="sm"
+          disabled={pending || !paidOn || !(value > 0)}
+          onClick={() =>
+            run(
+              () =>
+                saveExpenseAction({
+                  spentOn: paidOn,
+                  category: "payroll",
+                  vendor: PILA_VENDOR,
+                  description: pilaDescription(period),
+                  amount: value,
+                  recurringId: null,
+                  clientId: null,
+                  projectId: null,
+                  paid: true,
+                }),
+              "Planilla confirmada",
+              () => setOpen(false),
+            )
+          }
+        >
+          Confirmar
+        </Button>
+      </PopoverContent>
+    </Popover>
   );
 }
 

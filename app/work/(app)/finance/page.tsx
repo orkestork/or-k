@@ -30,6 +30,8 @@ import {
   lastMonths,
   monthLabel,
   monthlyEquivalent,
+  PILA_VENDOR,
+  pilaDescription,
   upcomingPayments,
 } from "@/lib/work/finance";
 import { cn } from "@/lib/work/utils";
@@ -44,6 +46,7 @@ import {
   DeleteButton,
   ExpenseDialog,
   IncomeDialog,
+  PilaPaidButton,
   MarkPaidButton,
   RecurringDialog,
 } from "@/components/work/finance/forms";
@@ -83,7 +86,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   // Income and expenses load 12 months ahead too, for the month-by-month balance.
   const horizonEnd = new Date(year + 1, month, 0).toLocaleDateString("en-CA");
 
-  const [recurring, expenses, income, budgets, prevBudgets, nextBudgets, lastYearBudgets, files, params, users, clients, projects, requests, entries, appData] =
+  const [recurring, allExpenses, income, budgets, prevBudgets, nextBudgets, lastYearBudgets, files, params, users, clients, projects, requests, entries, appData] =
     await Promise.all([
       getRecurringCosts(),
       getExpenses(from12, horizonEnd),
@@ -102,6 +105,12 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       getApps(),
     ]);
 
+  // The social-security form (PILA) is recorded as a payroll expense only to track that it was paid:
+  // its cost is already in payroll, so it stays out of every expense total.
+  const isPila = (e: (typeof allExpenses)[number]) => e.category === "payroll" && e.vendor === PILA_VENDOR;
+  const pilaPaid = allExpenses.filter(isPila);
+  const expenses = allExpenses.filter((e) => !isPila(e));
+
   /* ----------------------------------------------------- payroll --- */
   const staff = users.filter((u) => u.active && u.role !== "client");
   const monthStart = `${ym}-01`;
@@ -112,7 +121,16 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       // The extra bonus starts the month after someone joins, unless they join on the 1st.
       const nb = f?.bonus ? monthlyCost({ ...f, bonus: 0 }, params) : c;
       return f && c && nb
-        ? { user: u, file: f, full: c.company, net: c.employeeNet, fullNoBonus: nb.company, netNoBonus: nb.employeeNet }
+        ? {
+            user: u,
+            file: f,
+            full: c.company,
+            net: c.employeeNet,
+            ss: c.socialSecurity,
+            fullNoBonus: nb.company,
+            netNoBonus: nb.employeeNet,
+            ssNoBonus: nb.socialSecurity,
+          }
         : null;
     })
     .filter(Boolean) as {
@@ -120,8 +138,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     file: (typeof files)[number];
     full: number;
     net: number;
+    ss: number;
     fullNoBonus: number;
     netNoBonus: number;
+    ssNoBonus: number;
   }[];
   /** Payroll of a month, prorated by the days each person is hired in it. */
   const payrollFor = (m: string) => {
@@ -136,19 +156,27 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         if (from > to) return null;
         const worked = Number(to.slice(8)) - Number(from.slice(8)) + 1;
         const joined = !!x.file.startDate && x.file.startDate > first;
-        const [full, net] = joined ? [x.fullNoBonus, x.netNoBonus] : [x.full, x.net];
+        const [full, net, ss] = joined ? [x.fullNoBonus, x.netNoBonus, x.ssNoBonus] : [x.full, x.net, x.ss];
         return {
           ...x,
           days: worked,
           cost: Math.round((full * worked) / days),
           monthNet: Math.round((net * worked) / days),
+          monthSs: Math.round((ss * worked) / days),
           noBonus: joined && x.full !== x.fullNoBonus,
           partial: worked < days,
         };
       })
-      .filter(Boolean) as ((typeof people)[number] & { days: number; cost: number; monthNet: number; noBonus: boolean; partial: boolean })[];
+      .filter(Boolean) as ((typeof people)[number] & { days: number; cost: number; monthNet: number; monthSs: number; noBonus: boolean; partial: boolean })[];
   };
   const payrollRows = payrollFor(ym);
+  /** Social-security form of a month: amount due and, once confirmed, the payment. */
+  const pilaFor = (m: string) => ({
+    m,
+    amount: payrollFor(m).reduce((a, r) => a + r.monthSs, 0),
+    paid: pilaPaid.find((e) => e.description === pilaDescription(m)) ?? null,
+  });
+  const pilaMonths = [pilaFor(prevYm), pilaFor(ym)].filter((x) => x.amount || x.paid);
   const payroll = payrollRows.reduce((a, r) => a + r.cost, 0);
   // Monthly run-rate: everyone hired (also those starting later), full month.
   const active = people.filter((x) => !x.file.endDate || x.file.endDate >= monthStart);
@@ -574,6 +602,29 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               )}
             </CardContent>
           </Card>
+          {pilaMonths.length ? (
+            <Card className="gap-2 p-4 text-sm">
+              <p className="font-medium">Planilla de seguridad social (PILA)</p>
+              <ul className="divide-y divide-border rounded-md border border-border">
+                {pilaMonths.map((x) => (
+                  <li key={x.m} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5">
+                    <span className="flex-1 capitalize">{monthLabel(x.m)}</span>
+                    {x.paid ? (
+                      <span className="text-xs text-tone-positive">Pagada el {day(x.paid.spentOn)}</span>
+                    ) : (
+                      <span className="text-xs text-tone-warn">Falta pagar</span>
+                    )}
+                    <span className="font-mono tabular-nums">{money(x.paid?.amount ?? x.amount)}</span>
+                    {readOnly ? null : <PilaPaidButton period={x.m} amount={x.amount} paid={x.paid} />}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-muted-foreground">
+                Salud, pensión, ARL, caja de compensación e ICBF/SENA de la nómina: lo que pone la empresa más lo que se descuenta a cada
+                persona. Ya está incluida en la nómina, así que confirmarla no suma un gasto nuevo: solo deja registro de que se pagó.
+              </p>
+            </Card>
+          ) : null}
           <Card className="gap-2 p-4 text-sm">
             <p className="font-medium">
               Nómina (desde Recursos humanos) · {short(payrollRunRate)} al mes

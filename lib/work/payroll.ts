@@ -76,6 +76,8 @@ export function monthlyCost(
       lines: [{ label: "Honorarios", amount: base }, ...(bonus ? [{ label: "Bono", amount: bonus }] : [])] as CostLine[],
       company: fee,
       employeeNet: fee,
+      /** Paid through the PILA social-security form: none, contractors pay their own. */
+      socialSecurity: 0,
       reference: p.paysOwnSocialSecurity
         ? [{ label: "Seguridad social que paga el contratista (≈40% IBC)", amount: Math.round(own) }]
         : [],
@@ -95,6 +97,7 @@ export function monthlyCost(
       ],
       company: Math.round(base + health + arl),
       employeeNet: base,
+      socialSecurity: Math.round(health + arl),
       reference: [],
     };
   }
@@ -128,10 +131,13 @@ export function monthlyCost(
 
   const solidarity = ibc >= 4 * smmlv ? 0.01 : 0;
   const deductions = ibc * (0.04 + 0.04 + solidarity);
+  const PILA = /^(Salud empleador|Pensión empleador|ARL|Caja de compensación|ICBF)/;
   return {
     kind: "employee" as const,
     lines,
     company: lines.reduce((a, l) => a + l.amount, 0),
+    /** Paid through the PILA form: employer contributions plus what is withheld from the person. */
+    socialSecurity: lines.filter((l) => PILA.test(l.label)).reduce((a, l) => a + l.amount, 0) + Math.round(deductions),
     employeeNet: Math.round(withTransport + freeBonus - deductions),
     reference: [
       { label: `Descuentos al empleado: salud 4% + pensión 4%${solidarity ? " + FSP 1%" : ""}`, amount: Math.round(deductions) },

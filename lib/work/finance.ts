@@ -1,5 +1,9 @@
 /* Finance helpers shared by the dashboard and forms. */
 
+/** The social-security form (PILA) is tracked as a payroll expense with this vendor, one per month. */
+export const PILA_VENDOR = "PILA";
+export const pilaDescription = (ym: string) => `Planilla de seguridad social ${ym}`;
+
 export const FIN_CATEGORIES = [
   { id: "payroll", label: "Nómina", group: "Personas", auto: true },
   { id: "contractors", label: "Freelancers y proveedores externos", group: "Personas" },
