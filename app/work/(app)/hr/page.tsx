@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CalendarClock, Cake, PartyPopper, Plane, Users } from "lucide-react";
-import { getAbsences, getHrProfiles, getMe, getPayrollParams, getPendingAbsences, getUsers } from "@/lib/work/data";
+import { getAbsences, getHrProfiles, getMe, getPayConfirmations, getPayrollParams, getPendingAbsences, getUsers } from "@/lib/work/data";
+import { PayConfirmButtons } from "@/components/work/hr/pay-confirm";
 import { PayrollParamsForm } from "@/components/work/hr/payroll-params";
 import { PayrollValue, PayrollVisibilityProvider, PayrollVisibilityToggle } from "@/components/work/hr/payroll-visibility";
 import { SalarySimulator } from "@/components/work/hr/salary-simulator";
@@ -13,7 +14,7 @@ import { PersonAvatar } from "@/components/work/shared/people";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/work/ui/card";
 import { PendingRequests } from "@/components/work/hr/pending-requests";
 import { CONTRACT_LABEL, money } from "@/components/work/hr/labels";
-import { monthlyCost, payDetails } from "@/lib/work/payroll";
+import { monthlyCost, payDetails, payParts } from "@/lib/work/payroll";
 import { Wallet } from "lucide-react";
 
 export const metadata: Metadata = { title: "Recursos humanos · O R-K WORK" };
@@ -33,12 +34,14 @@ export default async function HrPage() {
   if (!me) redirect("/work/login");
   if (!canAccessHr(me)) redirect("/work/home");
 
-  const [users, files, pendingReqs, absences, payroll] = await Promise.all([
+  const period = ymd(new Date()).slice(0, 7);
+  const [users, files, pendingReqs, absences, payroll, confirmations] = await Promise.all([
     getUsers(),
     getHrProfiles(),
     getPendingAbsences(),
     getAbsences(),
     getPayrollParams(),
+    getPayConfirmations(period),
   ]);
   const staff = users.filter((u) => u.active && u.role !== "client");
   const fileOf = (id: string) => files.find((f) => f.userId === id);
@@ -208,6 +211,7 @@ export default async function HrPage() {
                       <th className="px-3 py-2 text-right font-medium">Neto por pago</th>
                       <th className="px-3 py-2 text-right font-medium">Neto del mes</th>
                       <th className="px-4 py-2 text-right font-medium">{primaLabel?.label ?? "Prima"}</th>
+                      <th className="px-4 py-2 text-right font-medium">Pagos de este mes</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -236,11 +240,28 @@ export default async function HrPage() {
                         <td className="px-4 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
                           {prima ? <PayrollValue value={money(prima.amount)} /> : <span className="text-xs text-muted-foreground">No aplica</span>}
                         </td>
+                        <td className="px-4 py-2.5 text-right">
+                          {f.startDate && f.startDate.slice(0, 7) > period ? (
+                            <span className="text-xs text-muted-foreground">Ingresa {day(f.startDate)}</span>
+                          ) : (
+                            <PayConfirmButtons
+                              userId={u.id}
+                              period={period}
+                              payments={payParts(f.paymentFrequency).map((p, i) => ({
+                                ...p,
+                                amount: d.payments[i]?.net ?? Math.round(d.monthlyNet / payParts(f.paymentFrequency).length),
+                              }))}
+                              confirmed={confirmations}
+                              readOnly={!isHr(me)}
+                            />
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
                 <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
+                  Confirma cada pago cuando se haga: Finanzas solo resta la nómina del mes que ya se confirmó como pagada.
                   Neto = lo que se consigna, después de salud y pensión de la persona. Sin retención en la fuente. Abre cada ficha para
                   ver el detalle, cesantías, intereses y la liquidación.
                 </p>

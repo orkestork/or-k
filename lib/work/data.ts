@@ -2714,6 +2714,44 @@ export async function deleteExpense(id: string) {
   if (data?.receipt_path) await supabase.storage.from(BUCKET).remove([data.receipt_path]);
 }
 
+/** HR's confirmation that a payroll payment was made: one per person, month and payment (1 or 2). */
+export type PayConfirmation = { id: string; userId: string; period: string; part: 1 | 2; amount: number; paidOn: string };
+
+export async function getPayConfirmations(fromPeriod: string): Promise<PayConfirmation[]> {
+  if (!supabaseConfigured) return [];
+  const supabase = await sb();
+  const { data, error } = await supabase.from("hr_pay_confirmations").select("*").gte("period", fromPeriod);
+  // Until the table exists (migration not applied yet), nothing is confirmed.
+  if (error) return [];
+  return (data ?? []).map((r) => ({
+    id: r.id,
+    userId: r.user_id,
+    period: r.period,
+    part: r.part,
+    amount: num(r.amount),
+    paidOn: r.paid_on,
+  }));
+}
+
+export async function savePayConfirmation(input: Omit<PayConfirmation, "id">) {
+  if (!supabaseConfigured) throw new Error("Requiere Supabase");
+  const me = await requireMe();
+  const supabase = await sb();
+  check(
+    await supabase.from("hr_pay_confirmations").upsert(
+      { user_id: input.userId, period: input.period, part: input.part, amount: input.amount, paid_on: input.paidOn, created_by: me.id },
+      { onConflict: "user_id,period,part" },
+    ),
+  );
+}
+
+export async function deletePayConfirmation(id: string) {
+  if (!supabaseConfigured) throw new Error("Requiere Supabase");
+  await requireMe();
+  const supabase = await sb();
+  check(await supabase.from("hr_pay_confirmations").delete().eq("id", id));
+}
+
 export async function getIncome(from: string, to: string): Promise<FinIncome[]> {
   if (!supabaseConfigured) return [];
   const supabase = await sb();

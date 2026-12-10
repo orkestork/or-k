@@ -58,6 +58,15 @@ export type CostLine = { label: string; amount: number; hint?: string };
  * payroll taxes and benefits. Contractors: the fee, with the social security
  * they must pay themselves (40% IBC) shown for reference.
  */
+/** The payments of a month, as HR confirms them: biweekly pays twice, everything else once. */
+export const payParts = (frequency: string | null | undefined): { part: 1 | 2; label: string }[] =>
+  frequency === "biweekly"
+    ? [
+        { part: 1, label: "1ª quincena" },
+        { part: 2, label: "2ª quincena" },
+      ]
+    : [{ part: 1, label: "Pago del mes" }];
+
 /** One fund's monthly contribution in the PILA form, unrounded. */
 export type PilaPart = { label: string; amount: number };
 

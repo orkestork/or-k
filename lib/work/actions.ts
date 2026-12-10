@@ -98,6 +98,8 @@ import {
   type MinuteInput,
   type NewRequestInput,
   type ProjectInput,
+  deletePayConfirmation,
+  savePayConfirmation,
 } from "@/lib/work/data";
 import { adminConfigured, createAdminClient } from "@/lib/work/supabase/admin";
 import type { PayrollParams } from "@/lib/work/payroll";
@@ -908,6 +910,25 @@ export async function saveRecurringCostAction(id: string | null, input: Omit<Rec
 export async function deleteRecurringCostAction(id: string) {
   await requireFinance();
   await deleteRecurringCost(id);
+  refreshFinance();
+}
+
+/** HR (or whoever edits finance) confirms a payroll payment was made, or undoes it. */
+export async function confirmPayAction(input: { userId: string; period: string; part: 1 | 2; amount: number; paidOn: string }) {
+  const me = await getMe();
+  if (!isHr(me) && !editsFinance(me)) throw new Error("Solo Recursos humanos puede confirmar pagos de nómina");
+  if (!/^\d{4}-\d{2}$/.test(input.period) || !/^\d{4}-\d{2}-\d{2}$/.test(input.paidOn)) throw new Error("Fecha inválida");
+  if (!(input.amount >= 0)) throw new Error("Valor inválido");
+  await savePayConfirmation(input);
+  revalidatePath("/work/hr", "layout");
+  refreshFinance();
+}
+
+export async function undoPayAction(id: string) {
+  const me = await getMe();
+  if (!isHr(me) && !editsFinance(me)) throw new Error("Solo Recursos humanos puede confirmar pagos de nómina");
+  await deletePayConfirmation(id);
+  revalidatePath("/work/hr", "layout");
   refreshFinance();
 }
 

@@ -17,9 +17,11 @@ import {
   getRequests,
   getTimeEntries,
   getUsers,
+  getPayConfirmations,
 } from "@/lib/work/data";
 import { editsFinance, seesFinance } from "@/lib/work/people";
-import { days360, monthlyCost, pilaAmount, type PilaPart } from "@/lib/work/payroll";
+import { days360, monthlyCost, payParts, pilaAmount, type PilaPart } from "@/lib/work/payroll";
+import { PayConfirmButtons } from "@/components/work/hr/pay-confirm";
 import {
   APP_STATUS_LABEL,
   appsMonth,
@@ -104,6 +106,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       getTimeEntries(),
       getApps(),
     ]);
+  const payConfirmations = await getPayConfirmations(months12[0]);
 
   // The social-security form (PILA) is recorded as a payroll expense only to track that it was paid:
   // its cost is already in payroll, so it stays out of every expense total.
@@ -164,11 +167,14 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           monthNet: Math.round((net * worked) / days),
           // The PILA form counts days on a 30-day month.
           monthSs: pilaAmount(ss, days360(from, to)),
+          // Share of the month's payments HR confirmed as paid.
+          paidShare:
+            payConfirmations.filter((c) => c.userId === x.user.id && c.period === m).length / payParts(x.file.paymentFrequency).length,
           noBonus: joined && x.full !== x.fullNoBonus,
           partial: worked < days,
         };
       })
-      .filter(Boolean) as ((typeof people)[number] & { days: number; cost: number; monthNet: number; monthSs: number; noBonus: boolean; partial: boolean })[];
+      .filter(Boolean) as ((typeof people)[number] & { days: number; cost: number; monthNet: number; monthSs: number; paidShare: number; noBonus: boolean; partial: boolean })[];
   };
   const payrollRows = payrollFor(ym);
   /** Social-security form of a month: amount due and, once confirmed, the payment. */
@@ -304,8 +310,12 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       m,
       paid: income.filter((i) => paidIn(i, m)).reduce((a, i) => a + i.amount, 0),
       pending: income.filter((i) => awaitingIn(i, m)).reduce((a, i) => a + i.amount, 0),
-      payroll: payrollFor(m).reduce((a, r) => a + r.cost, 0),
-      fixed: ex.filter((e) => e.recurringId).reduce((a, e) => a + e.amount, 0) + due,
+      // From the current month on, payroll and fixed costs only count once someone confirms they were paid;
+      // the rest waits apart as "falta pagar". Past months count all their payroll.
+      payroll: m >= thisMonth ? payrollFor(m).reduce((a, r) => a + r.cost * Math.min(1, r.paidShare), 0) : payrollFor(m).reduce((a, r) => a + r.cost, 0),
+      payrollPending: m >= thisMonth ? payrollFor(m).reduce((a, r) => a + r.cost * Math.max(0, 1 - r.paidShare), 0) : 0,
+      fixed: ex.filter((e) => e.recurringId).reduce((a, e) => a + e.amount, 0),
+      fixedPending: due,
       other: ex.filter((e) => !e.recurringId).reduce((a, e) => a + e.amount, 0),
     };
   };
@@ -585,6 +595,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                       <th className="px-3 py-2 font-medium">Día</th>
                       <th className="px-3 py-2 text-right font-medium">Valor</th>
                       <th className="px-3 py-2 text-right font-medium">Equivale al mes</th>
+                      <th className="px-3 py-2 text-right font-medium">En {monthLabel(ym, { month: "long" })}</th>
                       <th className="px-4 py-2" />
                     </tr>
                   </thead>
@@ -601,6 +612,28 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                         <td className="px-3 py-2.5">{r.dueDay}</td>
                         <td className="px-3 py-2.5 text-right font-mono tabular-nums">{money(r.amount)}</td>
                         <td className="px-3 py-2.5 text-right font-mono tabular-nums">{money(Math.round(monthlyEquivalent(r)))}</td>
+                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                          {(() => {
+                            const due = dueInMonth(r, ym);
+                            if (!due) return <span className="text-xs text-muted-foreground">No se paga</span>;
+                            const paid = monthExpenses.find((e) => e.recurringId === r.id);
+                            if (paid) return <span className="text-xs text-tone-positive">Pagado {day(paid.spentOn)}</span>;
+                            return readOnly ? (
+                              <span className="text-xs text-tone-warn">Falta pagar</span>
+                            ) : (
+                              <ExpenseDialog
+                                clients={clients}
+                                projects={projects}
+                                preset={{ category: r.category, vendor: r.vendor, description: r.name, amount: r.amount, spentOn: due, recurringId: r.id }}
+                                trigger={
+                                  <Button size="sm" variant="outline" className="h-7 px-2 text-xs">
+                                    Confirmar pago
+                                  </Button>
+                                }
+                              />
+                            );
+                          })()}
+                        </td>
                         <td className="px-4 py-2.5">
                           <div className="flex justify-end gap-1">
                             <RecurringDialog cost={r} />
@@ -671,6 +704,17 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                           <span className="block font-sans text-muted-foreground">
                             este mes {money(r.cost)} ({r.days} días): neto {money(r.monthNet)}
                             {r.noBonus ? " · sin bono, empieza el mes siguiente" : ""}
+                          </span>
+                        ) : null}
+                        {r && ym >= today.slice(0, 7) ? (
+                          <span className="mt-1 block font-sans">
+                            <PayConfirmButtons
+                              userId={x.user.id}
+                              period={ym}
+                              payments={payParts(x.file.paymentFrequency).map((p, _, all) => ({ ...p, amount: Math.round(r.monthNet / all.length) }))}
+                              confirmed={payConfirmations}
+                              readOnly={readOnly}
+                            />
                           </span>
                         ) : null}
                       </span>
@@ -962,6 +1006,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
 
 type BalanceRow = {
   m: string;
+  /** Payroll and fixed costs of the month not confirmed as paid yet: they don't count until they are. */
+  payrollPending: number;
+  fixedPending: number;
   /** Client money finance confirmed came in this month. */
   paid: number;
   /** Client installments of the month not confirmed yet (they do not count). */
@@ -1010,7 +1057,8 @@ function CashBalance({
   const startOf = (r: BalanceRow) => (r === month ? opening + prev.profit : opening);
   const left = opening + prev.profit;
   const prevName = monthLabel(previous.m, { month: "long" });
-  const ifAll = mProfit + month.pending;
+  const owed = (r: BalanceRow) => r.payrollPending + r.fixedPending;
+  const ifAll = mProfit + month.pending - owed(month);
   const scale = Math.max(1, mIncome + month.pending, mCost);
   const pct = (n: number) => `${(n / scale) * 100}%`;
   const ofIncome = (n: number) => (mIncome ? `${Math.round((n / mIncome) * 100)}%` : "—");
@@ -1040,14 +1088,16 @@ function CashBalance({
           <MetricCard
             label="Gastos generales del mes"
             value={money(Math.round(mCost))}
-            hint={`Nómina ${money(Math.round(month.payroll))} · fijos ${money(Math.round(month.fixed + month.appsCost))} · otros ${money(Math.round(month.other))} · presupuestado ${money(Math.round(month.budgeted))}`}
+            hint={`Ya pagado: nómina ${money(Math.round(month.payroll))} · fijos ${money(Math.round(month.fixed + month.appsCost))} · otros ${money(Math.round(month.other))} · presupuestado ${money(Math.round(month.budgeted))}${
+              owed(month) ? `. Falta pagar ${money(Math.round(owed(month)))} (nómina ${money(Math.round(month.payrollPending))} · fijos ${money(Math.round(month.fixedPending))}): no se resta hasta confirmarlo` : ""
+            }`}
           />
           <MetricCard
             label="Ganancia del mes"
             value={signed(mProfit)}
             hint={
               month.pending
-                ? `Con lo confirmado. Si entra lo que falta: ${signed(ifAll)}`
+                ? `Con lo confirmado. Si entra y se paga lo que falta: ${signed(ifAll)}`
                 : mIncome
                   ? mProfit < 0
                     ? `Los gastos superan lo que entró en ${money(Math.round(-mProfit))}`
@@ -1082,6 +1132,9 @@ function CashBalance({
                 <th className="px-3 py-2 text-right font-medium">Gastos fijos</th>
                 <th className="px-3 py-2 text-right font-medium">Otros</th>
                 <th className="px-3 py-2 text-right font-medium" title="Presupuesto que aún no se ha gastado en el mes (sin nómina)">Presupuestado</th>
+                <th className="px-3 py-2 text-right font-medium" title="Nómina y gastos fijos del mes que aún no se confirman como pagados: no se restan">
+                  Falta pagar
+                </th>
                 <th className="px-3 py-2 text-right font-medium">Gastos generales</th>
                 <th className="px-3 py-2 text-right font-medium">Ganancia</th>
                 <th className="px-3 py-2 text-right font-medium" title="Lo que quedó de los meses anteriores">Viene de antes</th>
@@ -1103,6 +1156,7 @@ function CashBalance({
                     <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(r.fixed + r.appsCost))}</td>
                     <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(r.other))}</td>
                     <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(r.budgeted))}</td>
+                    <td className={cn(cell, owed(r) ? "text-tone-warn" : "text-muted-foreground")}>{money(Math.round(owed(r)))}</td>
                     <td className={cell}>{money(Math.round(t.cost))}</td>
                     <td className={cn(cell, t.profit < 0 ? "text-tone-warn" : "text-tone-positive")}>{signed(t.profit)}</td>
                     <td className={cn(cell, "text-muted-foreground")}>{signed(startOf(r))}</td>
