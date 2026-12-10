@@ -12,7 +12,8 @@ import { WorkflowImplementationBoard } from "./implementation-board";
 
 async function getImplementationTasks() {
   const session = await meetingSession();
-  return session?.supabase.rpc("work_implementation_task_board");
+  if (!session) return null;
+  return { ...(await session.supabase.rpc("work_implementation_task_board")), canDelete: session.canDelete };
 }
 
 export const metadata: Metadata = { title: "Workflow · O R-K WORK" };
@@ -66,7 +67,7 @@ export default async function WorkflowPage({
           </span>
         </div>
       </PageHeader>
-      {implementation && <WorkflowImplementationBoard tasks={tasks} unavailable={Boolean(implementation.error)} />}
+      {implementation && <WorkflowImplementationBoard tasks={tasks} unavailable={Boolean(implementation.error)} canDelete={implementation.canDelete} />}
       <KanbanBoard key={`${sp.client ?? ""}-${sp.assignee ?? ""}`} requests={board} clients={clients} users={users} filters={sp} />
     </div>
   );

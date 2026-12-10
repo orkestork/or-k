@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/work/ui/card";
+import { DeleteImplementationButton } from "./delete-implementation";
 import { implementationDate, implementationDuration, implementationPath, implementationTaskHref, type ImplementationTask } from "@/lib/work/implementation";
 
 const columns = [
@@ -8,7 +9,7 @@ const columns = [
   { label: "Aprobado", matches: (task: ImplementationTask) => Boolean(task.approved_at) },
 ];
 
-export function WorkflowImplementationBoard({ tasks, unavailable }: { tasks: ImplementationTask[]; unavailable: boolean }) {
+export function WorkflowImplementationBoard({ tasks, unavailable, canDelete = false }: { tasks: ImplementationTask[]; unavailable: boolean; canDelete?: boolean }) {
   return <section className="mb-6 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-lg font-semibold">Trabajo de implementación</h2>
@@ -22,15 +23,18 @@ export function WorkflowImplementationBoard({ tasks, unavailable }: { tasks: Imp
             <CardHeader><CardTitle className="text-sm">{label} <span className="text-muted-foreground">· {items.length}</span></CardTitle></CardHeader>
             <CardContent className="space-y-2">
               {!items.length && <p className="text-sm text-muted-foreground">Sin tareas</p>}
-              {items.map((task) => <Link key={task.id} href={implementationTaskHref(task.id)}
-                className="block rounded-md border border-border p-3 hover:bg-muted/50">
+              {items.map((task) => <div key={task.id} className="relative">
+                <Link href={implementationTaskHref(task.id)}
+                className={`block rounded-md border border-border p-3 hover:bg-muted/50${canDelete ? " pr-10" : ""}`}>
                 <p className="break-words text-sm font-medium">{task.title}</p>
                 <p className="break-words text-xs text-muted-foreground">{task.client_name} · {task.assignee_name ?? "Sin responsable"}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {implementationDuration(task.assigned_minutes)} asignadas
                   {task.due_on && <> · Entrega {implementationDate(task.due_on)}</>}
                 </p>
-              </Link>)}
+              </Link>
+                {canDelete && <DeleteImplementationButton id={task.id} title={task.title} approved={Boolean(task.approved_at)} />}
+              </div>)}
             </CardContent>
           </Card>;
         })}

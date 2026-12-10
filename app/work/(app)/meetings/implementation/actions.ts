@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { meetingSession } from "@/lib/work/meetings";
+import { adminConfigured, createAdminClient } from "@/lib/work/supabase/admin";
 import { implementationPath, maxImplementationFiles, type ImplementationAttachment } from "@/lib/work/implementation";
 
 function field(form: FormData, key: string) {
@@ -129,5 +130,18 @@ export async function reviewImplementationTime(id: string, requestId: string, ap
   });
   if (error) return error.code === "22023" ? error.message : "No se pudo revisar la ampliación.";
   refreshImplementation();
+  return null;
+}
+
+export async function deleteImplementation(id: string) {
+  const session = await meetingSession();
+  if (!session?.canDelete || !isUuid(id)) return "Solo un administrador puede eliminar asignaciones.";
+  const { data, error } = await session.supabase.rpc("work_delete_implementation_assignment", { target_assignment: id });
+  if (error) return error.code === "22023" ? error.message : "No se pudo eliminar la asignación.";
+  // The attached files are no longer linked to anything: remove them from storage.
+  const paths = ((data ?? []) as { path?: string }[]).map((file) => file.path).filter((path): path is string => Boolean(path));
+  if (paths.length && adminConfigured) await createAdminClient().storage.from("work-implementation").remove(paths);
+  refreshImplementation();
+  revalidatePath("/work/inbox");
   return null;
 }
