@@ -109,9 +109,20 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     .map((u) => {
       const f = files.find((x) => x.userId === u.id);
       const c = f ? monthlyCost(f, params) : null;
-      return f && c ? { user: u, file: f, full: c.company, net: c.employeeNet } : null;
+      // The extra bonus starts the month after someone joins, unless they join on the 1st.
+      const nb = f?.bonus ? monthlyCost({ ...f, bonus: 0 }, params) : c;
+      return f && c && nb
+        ? { user: u, file: f, full: c.company, net: c.employeeNet, fullNoBonus: nb.company, netNoBonus: nb.employeeNet }
+        : null;
     })
-    .filter(Boolean) as { user: (typeof users)[number]; file: (typeof files)[number]; full: number; net: number }[];
+    .filter(Boolean) as {
+    user: (typeof users)[number];
+    file: (typeof files)[number];
+    full: number;
+    net: number;
+    fullNoBonus: number;
+    netNoBonus: number;
+  }[];
   /** Payroll of a month, prorated by the days each person is hired in it. */
   const payrollFor = (m: string) => {
     const [y, mo] = m.split("-").map(Number);
@@ -124,9 +135,18 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         const to = x.file.endDate && x.file.endDate < last ? x.file.endDate : last;
         if (from > to) return null;
         const worked = Number(to.slice(8)) - Number(from.slice(8)) + 1;
-        return { ...x, days: worked, cost: Math.round((x.full * worked) / days), partial: worked < days };
+        const joined = !!x.file.startDate && x.file.startDate > first;
+        const [full, net] = joined ? [x.fullNoBonus, x.netNoBonus] : [x.full, x.net];
+        return {
+          ...x,
+          days: worked,
+          cost: Math.round((full * worked) / days),
+          monthNet: Math.round((net * worked) / days),
+          noBonus: joined && x.full !== x.fullNoBonus,
+          partial: worked < days,
+        };
       })
-      .filter(Boolean) as ((typeof people)[number] & { days: number; cost: number; partial: boolean })[];
+      .filter(Boolean) as ((typeof people)[number] & { days: number; cost: number; monthNet: number; noBonus: boolean; partial: boolean })[];
   };
   const payrollRows = payrollFor(ym);
   const payroll = payrollRows.reduce((a, r) => a + r.cost, 0);
@@ -581,7 +601,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                           <span className="block font-sans text-muted-foreground">ingresa {day(x.file.startDate!)}</span>
                         ) : r.partial ? (
                           <span className="block font-sans text-muted-foreground">
-                            este mes {money(r.cost)} ({r.days} días): neto {money(Math.round((x.net * r.cost) / x.full))}
+                            este mes {money(r.cost)} ({r.days} días): neto {money(r.monthNet)}
+                            {r.noBonus ? " · sin bono, empieza el mes siguiente" : ""}
                           </span>
                         ) : null}
                       </span>
