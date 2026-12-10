@@ -179,8 +179,12 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   });
   const pilaMonths = [pilaFor(prevYm), pilaFor(ym)].filter((x) => x.amount || x.paid);
   const payroll = payrollRows.reduce((a, r) => a + r.cost, 0);
-  // Monthly run-rate: everyone hired (also those starting later), full month.
-  const active = people.filter((x) => !x.file.endDate || x.file.endDate >= monthStart);
+  // Monthly run-rate: everyone hired, full month. From the current month on it also counts those starting
+  // later; a past month only shows who had already joined by its end.
+  const pastMonth = ym < today.slice(0, 7);
+  const active = people.filter(
+    (x) => (!x.file.endDate || x.file.endDate >= monthStart) && !(pastMonth && x.file.startDate && x.file.startDate > monthEnd),
+  );
   const payrollRunRate = active.reduce((a, x) => a + x.full, 0);
   const upcomingHires = active.filter((x) => x.file.startDate && x.file.startDate > monthEnd);
 
@@ -193,8 +197,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const registeredRecurring = new Set(monthExpenses.map((e) => e.recurringId).filter(Boolean));
   const pendingRecurring = dueThisMonth.filter((x) => !registeredRecurring.has(x.r.id));
 
-  const fixedMonthly = recurring.filter((r) => r.active && (!r.endOn || r.endOn >= monthStart)).reduce((a, r) => a + monthlyEquivalent(r), 0);
-  const fixedByCategory = recurring
+  /** Fixed costs that exist in the month on screen: started by its end and not ended before it. */
+  const recurringInMonth = recurring.filter((r) => r.startOn <= monthEnd && (!r.endOn || r.endOn >= monthStart));
+  const fixedMonthly = recurringInMonth.filter((r) => r.active).reduce((a, r) => a + monthlyEquivalent(r), 0);
+  const fixedByCategory = recurringInMonth
     .filter((r) => r.active)
     .reduce<Record<string, number>>((acc, r) => ({ ...acc, [r.category]: (acc[r.category] ?? 0) + monthlyEquivalent(r) }), {});
 
@@ -560,7 +566,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               </CardTitle>
             </CardHeader>
             <CardContent className="overflow-x-auto p-0">
-              {recurring.length ? (
+              {recurringInMonth.length ? (
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-left text-xs text-muted-foreground">
@@ -574,7 +580,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {recurring.map((r) => (
+                    {recurringInMonth.map((r) => (
                       <tr key={r.id} className={cn("hover:bg-muted/40", !r.active && "text-muted-foreground")}>
                         <td className="px-4 py-2.5">
                           {r.name}
@@ -598,6 +604,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                 </table>
               ) : (
                 <p className="p-4 text-sm text-muted-foreground">
+                  {recurring.length ? `En ${monthLabel(ym, { month: "long" })} todavía no había gastos fijos. ` : ""}
                   Agrega arriendo, servicios, internet, software, contador, seguros… todo lo que se paga cada mes, trimestre o año.
                 </p>
               )}
