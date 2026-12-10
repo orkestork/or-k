@@ -20,7 +20,8 @@ import { adminConfigured } from "@/lib/work/supabase/admin";
 import { PortalAccess } from "@/components/work/clients/portal-access";
 import { ClientActiveToggle } from "@/components/work/clients/client-active-toggle";
 import { DeleteClientButton } from "@/components/work/clients/delete-client";
-import { seesAll } from "@/lib/work/people";
+import { editsFinance, seesAll } from "@/lib/work/people";
+import { ConfirmPaymentButton, UndoPaymentButton } from "@/components/work/finance/forms";
 import { BILLING_MODEL, PAYMENT_METHOD, contractTotal, scheduledInstallmentsOutOfSync, termsLabel } from "@/lib/work/billing";
 import { money } from "@/components/work/hr/labels";
 import { relativeTime, shortDate } from "@/lib/work/format";
@@ -74,6 +75,8 @@ export default async function ClientDetailPage({
     getClientIncome(id),
   ]);
   const day = (s: string) => new Date(`${s}T12:00:00`).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
+  const today = new Date().toLocaleDateString("en-CA");
+  const confirmsPayments = Boolean(me && editsFinance(me));
   const userById = (uid: string) => users.find((u) => u.id === uid);
   const team = client.teamIds.map(userById).filter(Boolean) as typeof users;
 
@@ -276,25 +279,45 @@ export default async function ClientDetailPage({
               )}
               {clientIncome.length ? (
                 <ul className="mt-1 flex flex-col gap-1.5 border-t border-border pt-2">
-                  {clientIncome.map((i) => (
-                    <li key={i.id} className="flex items-center justify-between gap-2 text-xs">
-                      <span className="min-w-0 flex-1 truncate">{i.description}</span>
-                      <span className="text-muted-foreground">{day(i.issuedOn)}</span>
-                      <span className="font-mono">{money(i.amount)}</span>
-                      <span
-                        className={
-                          i.status === "paid"
-                            ? "rounded bg-tone-positive/15 px-1.5 text-tone-positive"
-                            : i.status === "invoiced"
-                              ? "rounded bg-tone-warn/15 px-1.5 text-tone-warn"
-                              : "rounded bg-muted px-1.5 text-muted-foreground"
-                        }
-                      >
-                        {i.status === "paid" ? "Pagada" : i.status === "invoiced" ? "Facturada" : i.status === "scheduled" ? "Programada" : "Cotizada"}
-                      </span>
-                    </li>
-                  ))}
+                  {clientIncome.map((i) => {
+                    const late = i.status !== "paid" && i.status !== "quoted" && i.issuedOn < today;
+                    return (
+                      <li key={i.id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
+                        <span className="min-w-0 flex-1 truncate">{i.description}</span>
+                        <span className="text-muted-foreground">{day(i.issuedOn)}</span>
+                        <span className="font-mono">{money(i.amount)}</span>
+                        <span
+                          className={
+                            i.status === "paid"
+                              ? "rounded bg-tone-positive/15 px-1.5 text-tone-positive"
+                              : late || i.status === "invoiced"
+                                ? "rounded bg-tone-warn/15 px-1.5 text-tone-warn"
+                                : "rounded bg-muted px-1.5 text-muted-foreground"
+                          }
+                          title={i.status === "paid" ? "Finanzas confirmó que la plata entró" : "Aún no se confirma que la plata entró"}
+                        >
+                          {i.status === "paid"
+                            ? `Entró ${i.paidOn ? day(i.paidOn) : ""}`
+                            : i.status === "quoted"
+                              ? "Cotizada"
+                              : late
+                                ? "Sin confirmar"
+                                : i.status === "invoiced"
+                                  ? "Facturada"
+                                  : "Programada"}
+                        </span>
+                        {confirmsPayments && i.status !== "quoted" ? (
+                          i.status === "paid" ? <UndoPaymentButton income={i} /> : <ConfirmPaymentButton income={i} compact />
+                        ) : null}
+                      </li>
+                    );
+                  })}
                 </ul>
+              ) : null}
+              {clientIncome.some((i) => i.status !== "paid" && i.status !== "quoted") ? (
+                <p className="text-[11px] text-muted-foreground">
+                  Una cuota solo cuenta en Finanzas cuando alguien de finanzas o administración confirma que la plata entró y en qué fecha.
+                </p>
               ) : null}
               {billing.notes ? <p className="text-xs text-muted-foreground">{billing.notes}</p> : null}
             </Card>

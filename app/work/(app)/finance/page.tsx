@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChevronLeft, ChevronRight, FileText } from "lucide-react";
+import type { FinIncome } from "@/lib/work/data";
 import {
   getApps,
   getBudgets,
@@ -39,6 +40,7 @@ import { Button } from "@/components/work/ui/button";
 import { money } from "@/components/work/hr/labels";
 import {
   BudgetEditor,
+  ConfirmPaymentButton,
   DeleteButton,
   ExpenseDialog,
   IncomeDialog,
@@ -152,11 +154,20 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   for (const x of pendingRecurring) spentByCategory[x.r.category] = (spentByCategory[x.r.category] ?? 0) + x.r.amount;
 
   const totalCost = Object.values(spentByCategory).reduce((a, b) => a + b, 0);
-  const monthIncome = income.filter((i) => inMonth(i.issuedOn) && (i.status === "invoiced" || i.status === "paid"));
-  const scheduledMonth = income.filter((i) => inMonth(i.issuedOn) && i.status === "scheduled").reduce((a, i) => a + i.amount, 0);
-  const incomeTotal = monthIncome.reduce((a, i) => a + i.amount, 0);
-  const collected = income.filter((i) => i.status === "paid" && i.paidOn && inMonth(i.paidOn)).reduce((a, i) => a + i.amount, 0);
-  const receivable = income.filter((i) => i.status === "invoiced").reduce((a, i) => a + i.amount, 0);
+  // Income only counts once finance confirms the money came in, in the month it came in.
+  const thisMonth = today.slice(0, 7);
+  // Pending installments of an inactive client are no longer expected.
+  const inactiveClients = new Set(clients.filter((c) => !c.active).map((c) => c.id));
+  const paidIn = (i: (typeof income)[number], m: string) => i.status === "paid" && (i.paidOn ?? i.issuedOn).slice(0, 7) === m;
+  const awaiting = (i: (typeof income)[number]) =>
+    (i.status === "scheduled" || i.status === "invoiced") && !(i.status === "scheduled" && i.clientId && inactiveClients.has(i.clientId));
+  /** Not confirmed yet: due in `m`, plus anything overdue from earlier months when `m` is the current month. */
+  const awaitingIn = (i: (typeof income)[number], m: string) =>
+    awaiting(i) && (i.issuedOn.slice(0, 7) === m || (m === thisMonth && i.issuedOn.slice(0, 7) < m));
+  const incomeTotal = income.filter((i) => paidIn(i, ym)).reduce((a, i) => a + i.amount, 0);
+  const pendingMonthList = income.filter((i) => awaitingIn(i, ym)).sort((a, b) => a.issuedOn.localeCompare(b.issuedOn));
+  const pendingMonth = pendingMonthList.reduce((a, i) => a + i.amount, 0);
+  const receivable = income.filter(awaiting).filter((i) => i.issuedOn <= today).reduce((a, i) => a + i.amount, 0);
   const margin = incomeTotal - totalCost;
 
   const budgetFor = (y: number, m: number, list: typeof budgets) =>
@@ -169,9 +180,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const trend = months12.map((m) => {
     const ex = expenses.filter((e) => e.spentOn.slice(0, 7) === m).reduce((a, e) => a + e.amount, 0);
     const pend = m === ym ? pendingRecurring.reduce((a, x) => a + x.r.amount, 0) : 0;
-    const inc = income
-      .filter((i) => i.issuedOn.slice(0, 7) === m && (i.status === "invoiced" || i.status === "paid"))
-      .reduce((a, i) => a + i.amount, 0);
+    const inc = income.filter((i) => paidIn(i, m)).reduce((a, i) => a + i.amount, 0);
     return { m, cost: ex + pend + payrollFor(m).reduce((a, r) => a + r.cost, 0), income: inc };
   });
   const trendMax = Math.max(1, ...trend.flatMap((t) => [t.cost, t.income]));
@@ -179,11 +188,13 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   /* ---------------------------------------------- profitability --- */
   const hourlyCost = new Map(people.map((r) => [r.user.id, r.full / 160]));
   const projectOf = new Map(requests.map((r) => [r.id, r.projectId]));
-  const billed = (i: (typeof income)[number]) => i.status === "invoiced" || i.status === "paid";
   const laborOf = (list: typeof entries) => list.reduce((a, e) => a + (e.minutes / 60) * (hourlyCost.get(e.userId) ?? 0), 0);
+  // Everything in the month on screen: money confirmed in it, what is still to confirm, its costs and hours.
   const row = (inc: typeof income, ex: typeof expenses, work: typeof entries) => {
-    const real = inc.filter(billed).reduce((a, i) => a + i.amount, 0);
-    const scheduled = inc.filter((i) => i.status === "scheduled").reduce((a, i) => a + i.amount, 0);
+    const real = inc.filter((i) => paidIn(i, ym)).reduce((a, i) => a + i.amount, 0);
+    const scheduled = inc.filter((i) => awaitingIn(i, ym)).reduce((a, i) => a + i.amount, 0);
+    ex = ex.filter((e) => inMonth(e.spentOn));
+    work = work.filter((e) => inMonth(e.workedOn));
     const direct = ex.reduce((a, e) => a + e.amount, 0);
     const labor = laborOf(work);
     const minutes = work.reduce((a, e) => a + e.minutes, 0);
@@ -215,23 +226,12 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     .sort((a, b) => b.real + b.scheduled - (a.real + a.scheduled));
 
   /* ------------------------------------------- income vs general costs --- */
-  // Every month that has income on record (plus the one on screen), so the
-  // total lines up with the per-client tables below.
-  const thisMonth = today.slice(0, 7);
-  // Pending installments of an inactive client are no longer expected.
-  const inactiveClients = new Set(clients.filter((c) => !c.active).map((c) => c.id));
-  const counted = income.filter((i) => !(i.status === "scheduled" && i.clientId && inactiveClients.has(i.clientId)));
-  const incomeMonths = counted.filter((i) => i.status !== "quoted").map((i) => i.issuedOn.slice(0, 7));
-  const spanFrom = [ym, ...incomeMonths].sort()[0];
-  const spanTo = [ym, ...incomeMonths].sort().at(-1)!;
-  const spanLength =
-    Number(spanTo.slice(0, 4)) * 12 + Number(spanTo.slice(5, 7)) - (Number(spanFrom.slice(0, 4)) * 12 + Number(spanFrom.slice(5, 7))) + 1;
-  const balanceRows = lastMonths(spanTo, Math.min(spanLength, 24)).map((m) => {
+  /** Income and general costs of one month. Client income only counts once its payment is confirmed. */
+  const balanceFor = (m: string): BalanceRow => {
     const ex = expenses.filter((e) => e.spentOn.slice(0, 7) === m);
     const paid = new Set(ex.map((e) => e.recurringId).filter(Boolean));
     // Fixed costs not registered yet still count from the current month on.
     const due = m >= thisMonth ? recurring.filter((r) => dueInMonth(r, m) && !paid.has(r.id)).reduce((a, r) => a + r.amount, 0) : 0;
-    const inc = counted.filter((i) => i.issuedOn.slice(0, 7) === m);
     // Budget not spent yet counts as planned spend; payroll already comes from HR.
     const [by, bm] = m.split("-").map(Number);
     const plan = budgetFor(by, bm, by === year ? budgets : by === year + 1 ? nextBudgets : by === year - 1 ? lastYearBudgets : []);
@@ -247,13 +247,14 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       appsCost: apps.reduce((a, x) => a + x.cost, 0),
       budgeted,
       m,
-      billed: inc.filter(billed).reduce((a, i) => a + i.amount, 0),
-      scheduled: inc.filter((i) => i.status === "scheduled").reduce((a, i) => a + i.amount, 0),
+      paid: income.filter((i) => paidIn(i, m)).reduce((a, i) => a + i.amount, 0),
+      pending: income.filter((i) => awaitingIn(i, m)).reduce((a, i) => a + i.amount, 0),
       payroll: payrollFor(m).reduce((a, r) => a + r.cost, 0),
       fixed: ex.filter((e) => e.recurringId).reduce((a, e) => a + e.amount, 0) + due,
       other: ex.filter((e) => !e.recurringId).reduce((a, e) => a + e.amount, 0),
     };
-  });
+  };
+  const balance = balanceFor(ym);
 
   /* ------------------------------------------------- subscription apps --- */
   const appsNow = appsMonth(appData.apps, appData.plans, appData.subscribers, ym);
@@ -274,6 +275,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     return p ? `${clients.find((c) => c.id === p.clientId)?.name ?? ""} · ${p.name}` : "General";
   };
   const upcoming = upcomingPayments(recurring, today, 30);
+  const incomeOfMonth = income
+    .filter((i) => inMonth(i.issuedOn) || paidIn(i, ym) || awaitingIn(i, ym))
+    .sort((a, b) => a.issuedOn.localeCompare(b.issuedOn));
 
   return (
     <div className="mx-auto max-w-[110rem]">
@@ -331,15 +335,15 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               tone={budgetTotal && totalCost > budgetTotal ? "warn" : "default"}
             />
             <MetricCard
-              label="Facturado en el mes"
+              label="Entró en el mes"
               value={short(incomeTotal)}
-              hint={`Cobrado ${short(collected)} · por cobrar ${short(receivable)}${scheduledMonth ? ` · cuotas programadas ${short(scheduledMonth)}` : ""}`}
+              hint={`Pagos confirmados por finanzas${pendingMonth ? ` · falta confirmar ${short(pendingMonth)}` : ""}${receivable ? ` · por cobrar ${short(receivable)}` : ""}`}
               tone="positive"
             />
             <MetricCard
               label="Margen del mes"
               value={`${margin < 0 ? "−" : ""}${short(Math.abs(margin))}`}
-              hint={incomeTotal ? `${Math.round((margin / incomeTotal) * 100)}% sobre lo facturado` : "Registra ingresos para ver el margen"}
+              hint={incomeTotal ? `${Math.round((margin / incomeTotal) * 100)}% sobre lo que entró` : "Confirma los pagos que entraron para ver el margen"}
               tone={margin < 0 ? "warn" : "positive"}
             />
           </div>
@@ -589,12 +593,13 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         <Card className="gap-0 py-0">
           <CardHeader className="border-b border-border py-3">
             <CardTitle className="flex items-center justify-between text-sm">
-              Ingresos · facturado {short(incomeTotal)} en {monthLabel(ym, { month: "long" })} · por cobrar {short(receivable)}
+              Ingresos de {monthLabel(ym, { month: "long" })} · entró {short(incomeTotal)}
+              {pendingMonth ? ` · falta confirmar ${short(pendingMonth)}` : ""}
               <IncomeDialog clients={clients} projects={projects} />
             </CardTitle>
           </CardHeader>
           <CardContent className="overflow-x-auto p-0">
-            {income.length ? (
+            {incomeOfMonth.length ? (
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left text-xs text-muted-foreground">
@@ -607,8 +612,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {income.map((i) => {
+                  {incomeOfMonth.map((i) => {
                     const c = clients.find((x) => x.id === i.clientId);
+                    const late = (i.status === "scheduled" || i.status === "invoiced") && i.issuedOn < today;
                     return (
                       <tr key={i.id} className="hover:bg-muted/40">
                         <td className="px-4 py-2.5 whitespace-nowrap">{day(i.issuedOn)}</td>
@@ -628,13 +634,15 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                             className={cn(
                               "rounded-full px-2 py-0.5 text-xs",
                               i.status === "paid" && "bg-tone-positive/15 text-tone-positive",
-                              i.status === "invoiced" && "bg-tone-warn/15 text-tone-warn",
-                              (i.status === "quoted" || i.status === "scheduled") && "bg-muted text-muted-foreground",
+                              (late || i.status === "invoiced") && "bg-tone-warn/15 text-tone-warn",
+                              !late && (i.status === "quoted" || i.status === "scheduled") && "bg-muted text-muted-foreground",
                             )}
                           >
                             {i.status === "paid"
-                              ? `Pagado ${i.paidOn ? day(i.paidOn) : ""}`
-                              : i.status === "invoiced"
+                              ? `Entró ${i.paidOn ? day(i.paidOn) : ""}`
+                              : late
+                                ? "Sin confirmar"
+                                : i.status === "invoiced"
                                 ? "Por cobrar"
                                 : i.status === "scheduled"
                                   ? "Programado"
@@ -655,7 +663,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                 </tbody>
               </table>
             ) : (
-              <p className="p-4 text-sm text-muted-foreground">Registra cotizaciones, facturas y pagos de tus clientes para ver el margen.</p>
+              <p className="p-4 text-sm text-muted-foreground">No hay ingresos ni cuotas en {monthLabel(ym, { month: "long" })}.</p>
             )}
           </CardContent>
         </Card>
@@ -820,9 +828,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === "projects" ? (
         <div className="flex flex-col gap-4">
           <CashBalance
-            rows={balanceRows}
-            ym={ym}
-            monthHref={(m) => href({ month: m })}
+            month={balance}
+            pendingList={pendingMonthList.map((i) => ({ income: i, client: clients.find((c) => c.id === i.clientId) ?? null }))}
+            today={today}
             breakEven={payrollRunRate + fixedMonthly}
             inactiveFixed={recurring.filter((r) => !r.active).length}
             fixedHref={href({ tab: "fixed" })}
@@ -843,8 +851,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
             empty="Asocia ingresos o gastos a un proyecto (o registra horas en sus tareas) para verlo aquí."
           />
           <p className="text-xs text-muted-foreground">
-            Real = facturado o cobrado − (gastos directos + costo de horas). Proyectado suma además las cuotas programadas. Costo de
-            horas = horas registradas × (costo mensual de la persona en RR. HH. ÷ 160 h). Últimos 12 meses y cuotas de los próximos 12.
+            Solo {monthLabel(ym)}. Real = lo que finanzas confirmó que entró en el mes − (gastos directos + costo de horas del mes). Si
+            entra lo que falta suma además las cuotas del mes que aún no se confirman. Costo de horas = horas registradas × (costo
+            mensual de la persona en RR. HH. ÷ 160 h).
           </p>
         </div>
       ) : null}
@@ -855,8 +864,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
 
 type BalanceRow = {
   m: string;
-  billed: number;
-  scheduled: number;
+  /** Client money finance confirmed came in this month. */
+  paid: number;
+  /** Client installments of the month not confirmed yet (they do not count). */
+  pending: number;
   /** Subscription revenue of O R-K's own apps. */
   apps: number;
   payroll: number;
@@ -867,46 +878,27 @@ type BalanceRow = {
   budgeted: number;
 };
 
-/** Company-wide: of what comes in, how much goes to general costs and how much is left. */
+/** Company-wide, for one month: of what came in, how much goes to general costs and how much is left. */
 function CashBalance({
-  rows,
-  ym,
-  monthHref,
+  month,
+  pendingList,
+  today,
   breakEven,
   inactiveFixed,
   fixedHref,
 }: {
-  rows: BalanceRow[];
-  ym: string;
-  monthHref: (m: string) => string;
+  month: BalanceRow;
+  pendingList: { income: FinIncome; client: { name: string; logoText: string; accentColor: string } | null }[];
+  today: string;
   breakEven: number;
   inactiveFixed: number;
   fixedHref: string;
 }) {
   const signed = (n: number) => `${n < 0 ? "−" : ""}${money(Math.round(Math.abs(n)))}`;
-  const costOf = (r: BalanceRow) => r.payroll + r.fixed + r.appsCost + r.other + r.budgeted;
-  const incomeOf = (r: BalanceRow) => r.billed + r.scheduled + r.apps;
-  const sum = (f: (r: BalanceRow) => number) => rows.reduce((a, r) => a + f(r), 0);
-  const total = {
-    billed: sum((r) => r.billed),
-    scheduled: sum((r) => r.scheduled),
-    payroll: sum((r) => r.payroll),
-    fixed: sum((r) => r.fixed),
-    other: sum((r) => r.other),
-    budgeted: sum((r) => r.budgeted),
-    apps: sum((r) => r.apps),
-    appsCost: sum((r) => r.appsCost),
-  };
-  const income = total.billed + total.scheduled + total.apps;
-  const cost = total.payroll + total.fixed + total.appsCost + total.other + total.budgeted;
-  const profit = income - cost;
-  const span = rows.length > 1 ? `${monthLabel(rows[0].m)} – ${monthLabel(rows.at(-1)!.m)}` : monthLabel(ym);
-
-  const month = rows.find((r) => r.m === ym) ?? { m: ym, billed: 0, scheduled: 0, apps: 0, payroll: 0, fixed: 0, appsCost: 0, other: 0, budgeted: 0 };
-  const mIncome = incomeOf(month);
-  const mCost = costOf(month);
+  const mIncome = month.paid + month.apps;
+  const mCost = month.payroll + month.fixed + month.appsCost + month.other + month.budgeted;
   const mProfit = mIncome - mCost;
-  const scale = Math.max(1, mIncome, mCost);
+  const scale = Math.max(1, mIncome + month.pending, mCost);
   const pct = (n: number) => `${(n / scale) * 100}%`;
   const ofIncome = (n: number) => (mIncome ? `${Math.round((n / mIncome) * 100)}%` : "—");
   const parts = [
@@ -917,111 +909,96 @@ function CashBalance({
     { label: mProfit < 0 ? "Pérdida" : "Ganancia", value: Math.abs(mProfit), className: mProfit < 0 ? "bg-tone-warn" : "bg-tone-positive" },
   ];
 
-  let running = 0;
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="border-b border-border py-3">
         <CardTitle className="text-sm">
-          ¿Cuánto gano? <span className="font-normal capitalize text-muted-foreground">· {span}</span>
+          ¿Cuánto gano? <span className="font-normal capitalize text-muted-foreground">· {monthLabel(month.m)}</span>
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-5 p-4">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <MetricCard label="Entra en el período" value={money(income)} hint={`Facturado ${money(total.billed)} · programado ${money(total.scheduled)}${total.apps ? ` · aplicaciones ${money(Math.round(total.apps))}` : ""}`} />
           <MetricCard
-            label="Gastos generales del período"
-            value={money(cost)}
-            hint={`Nómina ${money(total.payroll)} · fijos ${money(total.fixed + total.appsCost)} · otros ${money(total.other)} · presupuestado ${money(total.budgeted)}`}
+            label="Entró en el mes"
+            value={money(Math.round(mIncome))}
+            hint={`Clientes ${money(month.paid)}${month.apps ? ` · aplicaciones ${money(Math.round(month.apps))}` : ""}${
+              month.pending ? ` · falta confirmar ${money(month.pending)}` : ""
+            }`}
           />
           <MetricCard
-            label="Ganancia del período"
-            value={signed(profit)}
+            label="Gastos generales del mes"
+            value={money(Math.round(mCost))}
+            hint={`Nómina ${money(Math.round(month.payroll))} · fijos ${money(Math.round(month.fixed + month.appsCost))} · otros ${money(Math.round(month.other))} · presupuestado ${money(Math.round(month.budgeted))}`}
+          />
+          <MetricCard
+            label="Ganancia del mes"
+            value={signed(mProfit)}
             hint={
-              income
-                ? profit < 0
-                  ? `Los gastos superan lo que entra en ${money(Math.round(-profit))}`
-                  : `Te quedan $${Math.round((profit / income) * 100)} de cada $100 que entran`
-                : "Registra ingresos para ver la ganancia"
+              mIncome
+                ? mProfit < 0
+                  ? `Los gastos superan lo que entró en ${money(Math.round(-mProfit))}`
+                  : `Te quedan $${Math.round((mProfit / mIncome) * 100)} de cada $100 que entraron`
+                : month.pending
+                  ? `Si entra lo que falta: ${signed(month.pending - mCost)}`
+                  : "Aún no se confirma ningún pago este mes"
             }
-            tone={profit < 0 ? "warn" : "positive"}
+            tone={mProfit < 0 ? "warn" : "positive"}
           />
           <MetricCard
             label="Punto de equilibrio"
             value={money(Math.round(breakEven))}
-            hint="Lo que hay que facturar cada mes para cubrir nómina y gastos fijos activos"
+            hint="Lo que tiene que entrar cada mes para cubrir nómina y gastos fijos activos"
           />
         </div>
 
-        <div className="overflow-x-auto rounded-md border border-border">
-          <table className="w-full text-sm whitespace-nowrap">
-            <thead>
-              <tr className="text-left text-xs text-muted-foreground">
-                <th className="px-3 py-2 font-medium">Mes</th>
-                <th className="px-3 py-2 text-right font-medium">Clientes</th>
-                <th className="px-3 py-2 text-right font-medium">Aplicaciones</th>
-                <th className="px-3 py-2 text-right font-medium">Entra (total)</th>
-                <th className="px-3 py-2 text-right font-medium">Nómina</th>
-                <th className="px-3 py-2 text-right font-medium">Gastos fijos</th>
-                <th className="px-3 py-2 text-right font-medium">Otros</th>
-                <th className="px-3 py-2 text-right font-medium" title="Presupuesto que aún no se ha gastado en el mes (sin nómina)">Presupuestado</th>
-                <th className="px-3 py-2 text-right font-medium">Gastos generales</th>
-                <th className="px-3 py-2 text-right font-medium">Ganancia</th>
-                <th className="px-3 py-2 text-right font-medium">Acumulado</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {rows.map((r) => {
-                const inc = incomeOf(r);
-                const net = inc - costOf(r);
-                running += net;
-                return (
-                  <tr key={r.m} className={cn("hover:bg-muted/40", r.m === ym && "bg-muted/60 font-medium")}>
-                    <td className="px-3 py-2 capitalize">
-                      <Link href={monthHref(r.m)} className="hover:text-primary">
-                        {monthLabel(r.m, { month: "short", year: "numeric" })}
-                      </Link>
-                    </td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">
-                      {money(r.billed + r.scheduled)}
-                      {r.scheduled && !r.billed ? <span className="ml-1 text-xs">prog.</span> : null}
-                    </td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">{money(Math.round(r.apps))}</td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums">{money(Math.round(inc))}</td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">{money(Math.round(r.payroll))}</td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">{money(Math.round(r.fixed + r.appsCost))}</td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">{money(Math.round(r.other))}</td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">{money(Math.round(r.budgeted))}</td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums">{money(Math.round(costOf(r)))}</td>
-                    <td className={cn("px-3 py-2 text-right font-mono tabular-nums", net < 0 ? "text-tone-warn" : "text-tone-positive")}>{signed(net)}</td>
-                    <td className={cn("px-3 py-2 text-right font-mono tabular-nums", running < 0 ? "text-tone-warn" : "text-tone-positive")}>
-                      {signed(running)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        {pendingList.length ? (
+          <div className="rounded-md border border-border">
+            <p className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
+              Falta confirmar · {money(month.pending)} · no cuenta hasta que finanzas confirme que la plata entró
+            </p>
+            <ul className="divide-y divide-border text-sm">
+              {pendingList.map(({ income: i, client: c }) => (
+                <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
+                    {c ? <ClientMark name={c.name} logoText={c.logoText} color={c.accentColor} size={18} /> : null}
+                    <span className="truncate">
+                      {c?.name ?? "—"} <span className="text-muted-foreground">· {i.description}</span>
+                    </span>
+                  </span>
+                  <span className={cn("text-xs", i.issuedOn < today ? "text-tone-warn" : "text-muted-foreground")}>
+                    {i.issuedOn < today ? "Vencía" : "Vence"} {day(i.issuedOn)}
+                  </span>
+                  <span className="font-mono tabular-nums">{money(i.amount)}</span>
+                  <ConfirmPaymentButton income={i} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
         <div className="flex flex-col gap-3 text-sm">
-          <p className="text-xs font-medium capitalize">{monthLabel(ym)} en detalle</p>
+          <p className="text-xs font-medium capitalize">{monthLabel(month.m)} en detalle</p>
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[6rem_minmax(0,1fr)_auto]">
-            <span className="text-muted-foreground">Entra</span>
+            <span className="text-muted-foreground">Entró</span>
             <div className="order-last col-span-2 flex h-3 overflow-hidden rounded-full bg-muted sm:order-none sm:col-span-1">
-              <div className="h-full bg-tone-info" style={{ width: pct(month.billed) }} title={`Facturado ${money(month.billed)}`} />
-              <div className="h-full bg-tone-info/40" style={{ width: pct(month.scheduled) }} title={`Programado ${money(month.scheduled)}`} />
+              <div className="h-full bg-tone-info" style={{ width: pct(month.paid) }} title={`Clientes ${money(month.paid)}`} />
               <div className="h-full bg-tone-positive/60" style={{ width: pct(month.apps) }} title={`Aplicaciones ${money(Math.round(month.apps))}`} />
+              <div
+                className="h-full bg-[repeating-linear-gradient(45deg,var(--color-muted-foreground)_0_2px,transparent_2px_6px)] opacity-30"
+                style={{ width: pct(month.pending) }}
+                title={`Falta confirmar ${money(month.pending)}`}
+              />
             </div>
-            <span className="text-right font-mono text-xs tabular-nums">{money(mIncome)}</span>
+            <span className="text-right font-mono text-xs tabular-nums">{money(Math.round(mIncome))}</span>
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[6rem_minmax(0,1fr)_auto]">
             <span className="text-muted-foreground">Se reparte en</span>
             <div className="order-last col-span-2 flex h-3 overflow-hidden rounded-full bg-muted sm:order-none sm:col-span-1">
               {parts.map((p) => (
-                <div key={p.label} className={cn("h-full", p.className)} style={{ width: pct(p.value) }} title={`${p.label} ${money(p.value)}`} />
+                <div key={p.label} className={cn("h-full", p.className)} style={{ width: pct(p.value) }} title={`${p.label} ${money(Math.round(p.value))}`} />
               ))}
             </div>
-            <span className="text-right font-mono text-xs tabular-nums">{money(Math.max(mIncome, mCost))}</span>
+            <span className="text-right font-mono text-xs tabular-nums">{money(Math.round(Math.max(mIncome, mCost)))}</span>
           </div>
           <ul className="grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2 sm:pl-[6.75rem] lg:grid-cols-4">
             {parts.map((p) => (
@@ -1037,9 +1014,9 @@ function CashBalance({
         </div>
 
         <p className="text-xs text-muted-foreground">
-          El período va del primer al último mes con ingresos registrados (facturados o programados). Los gastos de meses futuros se
-          estiman con la nómina de RR. HH. y los gastos fijos activos. &quot;Presupuestado&quot; es lo que pusiste en Presupuesto y aún no se ha
-          gastado: al registrar el gasto real, este reemplaza al presupuesto.
+          Solo cuenta la plata de clientes que finanzas o administración confirmó que entró, en el mes en que entró. Usa las flechas de
+          arriba para ver otro mes. &quot;Presupuestado&quot; es lo que pusiste en Presupuesto y aún no se ha gastado: al registrar el gasto
+          real, este reemplaza al presupuesto.
           {inactiveFixed ? (
             <>
               {" "}
@@ -1084,12 +1061,12 @@ function ProfitTable({ title, rows, empty }: { title: string; rows: ProfitRow[];
             <thead>
               <tr className="text-left text-xs text-muted-foreground">
                 <th className="px-4 py-2 font-medium">{title.endsWith("cliente") ? "Cliente" : "Proyecto"}</th>
-                <th className="px-3 py-2 text-right font-medium">Facturado</th>
-                <th className="px-3 py-2 text-right font-medium">Programado</th>
+                <th className="px-3 py-2 text-right font-medium">Entró</th>
+                <th className="px-3 py-2 text-right font-medium">Falta confirmar</th>
                 <th className="px-3 py-2 text-right font-medium">Gastos directos</th>
                 <th className="px-3 py-2 text-right font-medium">Horas del equipo</th>
                 <th className="px-3 py-2 text-right font-medium">Margen real</th>
-                <th className="px-4 py-2 text-right font-medium">Margen proyectado</th>
+                <th className="px-4 py-2 text-right font-medium">Si entra lo que falta</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">

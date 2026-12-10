@@ -927,8 +927,12 @@ export async function deleteExpenseAction(id: string) {
 export async function saveIncomeAction(id: string | null, input: Omit<FinIncome, "id">) {
   await requireFinance();
   if (!(input.amount > 0)) throw new Error("Escribe el valor");
+  if (input.status === "paid" && input.paidOn && !/^\d{4}-\d{2}-\d{2}$/.test(input.paidOn)) throw new Error("Fecha de pago inválida");
+  if (input.status === "paid" && input.paidOn && input.paidOn > new Date().toLocaleDateString("en-CA"))
+    throw new Error("La fecha de pago no puede ser futura");
   await saveIncome(id, input);
   refreshFinance();
+  if (input.clientId) revalidatePath(`/work/clients/${input.clientId}`);
 }
 
 export async function deleteIncomeAction(id: string) {

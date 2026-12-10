@@ -31,6 +31,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/work/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/work/ui/popover";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const EDITABLE = FIN_CATEGORIES.filter((c) => !("auto" in c));
@@ -423,32 +424,85 @@ export function IncomeDialog({ clients, projects, income }: { clients: Client[];
   );
 }
 
-export function MarkPaidButton({ income }: { income: FinIncome }) {
+/** Finance confirms that an installment's money came in, and on which date. Until then it does not count as income. */
+export function ConfirmPaymentButton({ income, compact = false }: { income: FinIncome; compact?: boolean }) {
   const { pending, run } = useRun();
-  if (income.status === "paid") return null;
-  if (income.status === "scheduled") {
-    return (
-      <Button
-        size="sm"
-        variant="outline"
-        className="h-7 px-2 text-xs"
-        disabled={pending}
-        onClick={() => run(() => saveIncomeAction(income.id, { ...income, status: "invoiced", issuedOn: today() }), "Marcada como facturada")}
-      >
-        Facturar
-      </Button>
-    );
-  }
+  const [open, setOpen] = useState(false);
+  const [paidOn, setPaidOn] = useState(today());
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="outline" className={compact ? "h-6 px-1.5 text-[11px]" : "h-7 px-2 text-xs"} disabled={pending}>
+          <Check className="size-3.5" /> Confirmar pago
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="flex w-64 flex-col gap-3 p-3 text-sm">
+        <div>
+          <p className="font-medium">¿Ya entró la plata?</p>
+          <p className="text-xs text-muted-foreground">
+            {income.description || "Ingreso"} · {money(income.amount)}
+          </p>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor={`paid-${income.id}`}>Fecha en que entró</Label>
+          <Input id={`paid-${income.id}`} type="date" value={paidOn} max={today()} onChange={(e) => setPaidOn(e.target.value)} />
+        </div>
+        <Button
+          size="sm"
+          disabled={pending || !paidOn}
+          onClick={() =>
+            run(() => saveIncomeAction(income.id, { ...income, status: "paid", paidOn }), "Pago confirmado", () => setOpen(false))
+          }
+        >
+          Confirmar
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Undo a confirmed payment: the money goes back to pending. */
+export function UndoPaymentButton({ income }: { income: FinIncome }) {
+  const { pending, run } = useRun();
+  if (income.status !== "paid") return null;
   return (
     <Button
       size="sm"
-      variant="outline"
-      className="h-7 px-2 text-xs"
+      variant="ghost"
+      className="h-6 px-1.5 text-[11px] text-muted-foreground"
       disabled={pending}
-      onClick={() => run(() => saveIncomeAction(income.id, { ...income, status: "paid", paidOn: today() }), "Marcado como pagado")}
+      title="Volver a dejarla pendiente"
+      onClick={() =>
+        run(
+          () => saveIncomeAction(income.id, { ...income, status: income.installmentNo ? "scheduled" : "invoiced", paidOn: null }),
+          "Pago desmarcado",
+        )
+      }
     >
-      <Check className="size-3.5" /> Pagado
+      Deshacer
     </Button>
+  );
+}
+
+export function MarkPaidButton({ income }: { income: FinIncome }) {
+  const { pending, run } = useRun();
+  if (income.status === "paid") return <UndoPaymentButton income={income} />;
+  if (income.status === "quoted") return null;
+  return (
+    <>
+      {income.status === "scheduled" ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-7 px-2 text-xs"
+          disabled={pending}
+          onClick={() => run(() => saveIncomeAction(income.id, { ...income, status: "invoiced" }), "Marcada como facturada")}
+        >
+          Facturar
+        </Button>
+      ) : null}
+      <ConfirmPaymentButton income={income} />
+    </>
   );
 }
 
