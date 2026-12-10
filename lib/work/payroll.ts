@@ -231,7 +231,12 @@ export function payDetails(
   const payments: Payment[] = perDelivery
     ? []
     : Array.from({ length: parts }, (_, i) => {
-        const lines = [...monthly, ...deductions].map((l) => ({ ...l, amount: Math.round(l.amount / parts) }));
+        // The bonus is paid once a month, in full, with the last payment of the month.
+        const isBonus = (l: PayLine) => l.label === "Bono extra" || l.label === "Bono";
+        const lines = [...monthly, ...deductions]
+          .filter((l) => !isBonus(l) || i === parts - 1)
+          .map((l) => ({ ...l, amount: Math.round(isBonus(l) ? l.amount : l.amount / parts) }))
+          .map((l) => (isBonus(l) && parts > 1 ? { ...l, label: `${l.label} (mensual)` } : l));
         return {
           label: parts === 2 ? (i ? "Segunda quincena" : "Primera quincena") : "Pago del mes",
           window: windowLabel(i),
