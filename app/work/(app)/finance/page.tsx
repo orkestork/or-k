@@ -829,6 +829,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         <div className="flex flex-col gap-4">
           <CashBalance
             month={balance}
+            previous={balanceFor(prevYm)}
             pendingList={pendingMonthList.map((i) => ({ income: i, client: clients.find((c) => c.id === i.clientId) ?? null }))}
             today={today}
             breakEven={payrollRunRate + fixedMonthly}
@@ -881,6 +882,7 @@ type BalanceRow = {
 /** Company-wide, for one month: of what came in, how much goes to general costs and how much is left. */
 function CashBalance({
   month,
+  previous,
   pendingList,
   today,
   breakEven,
@@ -888,6 +890,8 @@ function CashBalance({
   fixedHref,
 }: {
   month: BalanceRow;
+  /** The month before, to show what was left from it. */
+  previous: BalanceRow;
   pendingList: { income: FinIncome; client: { name: string; logoText: string; accentColor: string } | null }[];
   today: string;
   breakEven: number;
@@ -895,9 +899,14 @@ function CashBalance({
   fixedHref: string;
 }) {
   const signed = (n: number) => `${n < 0 ? "−" : ""}${money(Math.round(Math.abs(n)))}`;
-  const mIncome = month.paid + month.apps;
-  const mCost = month.payroll + month.fixed + month.appsCost + month.other + month.budgeted;
-  const mProfit = mIncome - mCost;
+  const totals = (r: BalanceRow) => {
+    const income = r.paid + r.apps;
+    const cost = r.payroll + r.fixed + r.appsCost + r.other + r.budgeted;
+    return { income, cost, profit: income - cost };
+  };
+  const { income: mIncome, cost: mCost, profit: mProfit } = totals(month);
+  const prev = totals(previous);
+  const prevName = monthLabel(previous.m, { month: "long" });
   const ifAll = mProfit + month.pending;
   const scale = Math.max(1, mIncome + month.pending, mCost);
   const pct = (n: number) => `${(n / scale) * 100}%`;
@@ -919,7 +928,7 @@ function CashBalance({
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-5 p-4">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <MetricCard
             label="Entra en el mes"
             value={money(Math.round(mIncome))}
@@ -943,6 +952,12 @@ function CashBalance({
                   : "Confirma los pagos que entraron para ver la ganancia"
             }
             tone={mProfit < 0 ? "warn" : "positive"}
+          />
+          <MetricCard
+            label={`Quedó de ${prevName}`}
+            value={signed(prev.profit)}
+            hint={`Entró ${money(Math.round(prev.income))} · gastos ${money(Math.round(prev.cost))}. Sumado a este mes: ${signed(prev.profit + mProfit)}`}
+            tone={prev.profit < 0 ? "warn" : "positive"}
           />
           <MetricCard
             label="Punto de equilibrio"
@@ -969,19 +984,25 @@ function CashBalance({
               </tr>
             </thead>
             <tbody>
-              <tr className="bg-muted/60 font-medium">
-                <td className="px-3 py-2 capitalize">{monthLabel(month.m, { month: "short", year: "numeric" })}</td>
-                <td className={cn(cell, "text-muted-foreground")}>{money(month.paid)}</td>
-                <td className={cn(cell, "text-muted-foreground")}>{money(month.pending)}</td>
-                <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(month.apps))}</td>
-                <td className={cell}>{money(Math.round(mIncome))}</td>
-                <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(month.payroll))}</td>
-                <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(month.fixed + month.appsCost))}</td>
-                <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(month.other))}</td>
-                <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(month.budgeted))}</td>
-                <td className={cell}>{money(Math.round(mCost))}</td>
-                <td className={cn(cell, mProfit < 0 ? "text-tone-warn" : "text-tone-positive")}>{signed(mProfit)}</td>
-              </tr>
+              {[previous, month].map((r) => {
+                const t = totals(r);
+                const current = r === month;
+                return (
+                  <tr key={r.m} className={current ? "bg-muted/60 font-medium" : "border-b border-border"}>
+                    <td className="px-3 py-2 capitalize">{monthLabel(r.m, { month: "short", year: "numeric" })}</td>
+                    <td className={cn(cell, "text-muted-foreground")}>{money(r.paid)}</td>
+                    <td className={cn(cell, "text-muted-foreground")}>{money(r.pending)}</td>
+                    <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(r.apps))}</td>
+                    <td className={cell}>{money(Math.round(t.income))}</td>
+                    <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(r.payroll))}</td>
+                    <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(r.fixed + r.appsCost))}</td>
+                    <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(r.other))}</td>
+                    <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(r.budgeted))}</td>
+                    <td className={cell}>{money(Math.round(t.cost))}</td>
+                    <td className={cn(cell, t.profit < 0 ? "text-tone-warn" : "text-tone-positive")}>{signed(t.profit)}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
