@@ -229,6 +229,50 @@ export function HrFields({
               ["checking", "Corriente"],
             ])}
             {text("bankAccountNumber", "Número de cuenta", { hr: true })}
+            {employment
+              ? select("paymentFrequency", "Cada cuánto se le paga", [
+                  ["monthly", "Mensual"],
+                  ["biweekly", "Quincenal"],
+                ])
+              : null}
+            {p.paymentFrequency !== "per_delivery"
+              ? Array.from({ length: p.paymentFrequency === "biweekly" ? 2 : 1 }, (_, i) => {
+                  const w = p.payWindows[i] ?? { from: 0, to: 0 };
+                  const setW = (patch: Partial<typeof w>) => {
+                    const next = Array.from({ length: p.paymentFrequency === "biweekly" ? 2 : 1 }, (_, j) =>
+                      j === i ? { ...w, ...patch } : (p.payWindows[j] ?? { from: 0, to: 0 }),
+                    );
+                    set("payWindows", next);
+                  };
+                  const day = (v: number, key: "from" | "to", label: string) => (
+                    <Input
+                      type="number"
+                      min={1}
+                      max={31}
+                      aria-label={label}
+                      placeholder={key === "from" ? (i ? "15" : "1") : i ? "20" : "5"}
+                      value={v || ""}
+                      disabled={!canEditAll}
+                      onChange={(e) => setW({ [key]: Math.min(31, Math.max(0, Number(e.target.value) || 0)) })}
+                      className="w-20 text-center"
+                    />
+                  );
+                  return (
+                    <div key={i} className="grid gap-1.5">
+                      <Label className="flex items-center gap-1">
+                        {p.paymentFrequency === "biweekly" ? (i ? "Segundo pago" : "Primer pago") : "Se paga"} {lock(true)}
+                      </Label>
+                      <div className="flex items-center gap-2">
+                        <span className="text-muted-foreground">del día</span>
+                        {day(w.from, "from", "Desde el día")}
+                        <span className="text-muted-foreground">al</span>
+                        {day(w.to, "to", "Hasta el día")}
+                      </div>
+                      {w.from && w.to && w.from > w.to ? <p className="text-xs text-tone-warn">El primer día debe ser antes del segundo.</p> : null}
+                    </div>
+                  );
+                })
+              : null}
           </div>
         </section>
       ) : null}

@@ -2293,6 +2293,11 @@ const toHr = (r: Row): HrProfile => ({
   bonus: r.bonus === null || r.bonus === undefined ? null : Number(r.bonus),
   contractValue: r.contract_value === null || r.contract_value === undefined ? null : Number(r.contract_value),
   paymentFrequency: r.payment_frequency,
+  payWindows: Array.isArray(r.pay_windows)
+    ? r.pay_windows
+        .map((w: { from?: unknown; to?: unknown }) => ({ from: Number(w?.from), to: Number(w?.to) }))
+        .filter((w: { from: number; to: number }) => w.from >= 1 && w.to <= 31 && w.from <= w.to)
+    : [],
   paysOwnSocialSecurity: r.pays_own_social_security,
   taxId: r.tax_id,
   bankName: r.bank_name,
@@ -2331,6 +2336,7 @@ export const EMPTY_HR = (userId: string): HrProfile => ({
   bonus: null,
   contractValue: null,
   paymentFrequency: "monthly",
+  payWindows: [],
   paysOwnSocialSecurity: false,
   taxId: "",
   bankName: "",
@@ -2408,11 +2414,17 @@ export async function saveHrProfile(profile: HrProfile) {
       bank_account_number: profile.bankAccountNumber,
       work_description: profile.workDescription,
       bonus: profile.bonus,
+      pay_windows:
+        profile.paymentFrequency === "per_delivery"
+          ? []
+          : (profile.payWindows ?? [])
+              .slice(0, profile.paymentFrequency === "biweekly" ? 2 : 1)
+              .filter((w) => w.from >= 1 && w.to <= 31 && w.from <= w.to),
   };
   const res = await supabase.from("hr_profiles").upsert(row);
-  // Until the bonus migration is applied the columns don't exist: save everything else.
-  if (res.error && /bonus/.test(res.error.message)) {
-    const { bonus: _b, ...rest } = row;
+  // Until the bonus / pay-window migrations are applied the columns don't exist: save everything else.
+  if (res.error && /bonus|pay_windows/.test(res.error.message)) {
+    const { bonus: _b, pay_windows: _w, ...rest } = row;
     check(await supabase.from("hr_profiles").upsert(rest));
     return;
   }

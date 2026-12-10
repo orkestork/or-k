@@ -139,6 +139,8 @@ export interface HrProfile {
   bonus: number | null;
   contractValue: number | null;
   paymentFrequency: "monthly" | "biweekly" | "per_delivery";
+  /** Days of the month each payment is made, one window per payment (e.g. 1–5 and 15–20). */
+  payWindows: { from: number; to: number }[];
   paysOwnSocialSecurity: boolean;
   taxId: string;
   bankName: string;
