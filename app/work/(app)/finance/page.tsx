@@ -310,6 +310,15 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     };
   };
   const balance = balanceFor(ym);
+  /**
+   * Money left from every month before `m`, starting from the oldest month loaded (12 back from the one on
+   * screen): each month's confirmed income minus its general costs, carried over.
+   */
+  const openingOf = (m: string) =>
+    months12
+      .filter((x) => x < m)
+      .map(balanceFor)
+      .reduce((a, r) => a + r.paid + r.apps - (r.payroll + r.fixed + r.appsCost + r.other + r.budgeted), 0);
 
   /* ------------------------------------------------- subscription apps --- */
   const appsNow = appsMonth(appData.apps, appData.plans, appData.subscribers, ym);
@@ -917,6 +926,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           <CashBalance
             month={balance}
             previous={balanceFor(prevYm)}
+            opening={openingOf(prevYm)}
             pendingList={pendingMonthList.map((i) => ({ income: i, client: clients.find((c) => c.id === i.clientId) ?? null }))}
             today={today}
             breakEven={payrollRunRate + fixedMonthly}
@@ -970,6 +980,7 @@ type BalanceRow = {
 function CashBalance({
   month,
   previous,
+  opening,
   pendingList,
   today,
   breakEven,
@@ -979,6 +990,8 @@ function CashBalance({
   month: BalanceRow;
   /** The month before, to show what was left from it. */
   previous: BalanceRow;
+  /** Money left from all the months before `previous`. */
+  opening: number;
   pendingList: { income: FinIncome; client: { name: string; logoText: string; accentColor: string } | null }[];
   today: string;
   breakEven: number;
@@ -993,6 +1006,9 @@ function CashBalance({
   };
   const { income: mIncome, cost: mCost, profit: mProfit } = totals(month);
   const prev = totals(previous);
+  /** Money left at the start of each row's month, and at its end. */
+  const startOf = (r: BalanceRow) => (r === month ? opening + prev.profit : opening);
+  const left = opening + prev.profit;
   const prevName = monthLabel(previous.m, { month: "long" });
   const ifAll = mProfit + month.pending;
   const scale = Math.max(1, mIncome + month.pending, mCost);
@@ -1041,10 +1057,10 @@ function CashBalance({
             tone={mProfit < 0 ? "warn" : "positive"}
           />
           <MetricCard
-            label={`Quedó de ${prevName}`}
-            value={signed(prev.profit)}
-            hint={`Entró ${money(Math.round(prev.income))} · gastos ${money(Math.round(prev.cost))}. Sumado a este mes: ${signed(prev.profit + mProfit)}`}
-            tone={prev.profit < 0 ? "warn" : "positive"}
+            label={`Saldo al cerrar ${prevName}`}
+            value={signed(left)}
+            hint={`${opening ? `Venía ${signed(opening)} · ` : ""}${prevName}: entró ${money(Math.round(prev.income))}, gastos ${money(Math.round(prev.cost))}. Al final de este mes quedaría: ${signed(left + mProfit)}`}
+            tone={left < 0 ? "warn" : "positive"}
           />
           <MetricCard
             label="Punto de equilibrio"
@@ -1068,6 +1084,8 @@ function CashBalance({
                 <th className="px-3 py-2 text-right font-medium" title="Presupuesto que aún no se ha gastado en el mes (sin nómina)">Presupuestado</th>
                 <th className="px-3 py-2 text-right font-medium">Gastos generales</th>
                 <th className="px-3 py-2 text-right font-medium">Ganancia</th>
+                <th className="px-3 py-2 text-right font-medium" title="Lo que quedó de los meses anteriores">Viene de antes</th>
+                <th className="px-3 py-2 text-right font-medium" title="Lo que venía más la ganancia del mes">Saldo al final</th>
               </tr>
             </thead>
             <tbody>
@@ -1087,6 +1105,10 @@ function CashBalance({
                     <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(r.budgeted))}</td>
                     <td className={cell}>{money(Math.round(t.cost))}</td>
                     <td className={cn(cell, t.profit < 0 ? "text-tone-warn" : "text-tone-positive")}>{signed(t.profit)}</td>
+                    <td className={cn(cell, "text-muted-foreground")}>{signed(startOf(r))}</td>
+                    <td className={cn(cell, startOf(r) + t.profit < 0 ? "text-tone-warn" : "text-tone-positive")}>
+                      {signed(startOf(r) + t.profit)}
+                    </td>
                   </tr>
                 );
               })}
@@ -1162,7 +1184,8 @@ function CashBalance({
 
         <p className="text-xs text-muted-foreground">
           Solo suma la plata de clientes que finanzas o administración confirmó que entró, en el mes en que entró; lo que falta confirmar
-          se muestra aparte y no cuenta. Usa las flechas de arriba para ver otro mes. &quot;Presupuestado&quot; es lo que pusiste en
+          se muestra aparte y no cuenta. Usa las flechas de arriba para ver otro mes. &quot;Saldo al final&quot; arrastra lo que quedó de cada mes
+          anterior (hasta 12 meses atrás) más la ganancia del mes. &quot;Presupuestado&quot; es lo que pusiste en
           Presupuesto y aún no se ha gastado: al registrar el gasto real, este reemplaza al presupuesto.
           {inactiveFixed ? (
             <>
