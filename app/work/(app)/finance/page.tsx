@@ -935,7 +935,7 @@ function CashBalance({
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-5 p-4">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
           <MetricCard
             label="Entra en el mes"
             value={money(Math.round(mIncome))}

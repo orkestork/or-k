@@ -17,11 +17,12 @@ export function MetricCard({
   href?: string;
 }) {
   const card = (
-    <Card className={cn("gap-1 p-4", href && "h-full transition-colors hover:border-primary/50")}>
+    <Card className={cn("@container gap-1 p-4", href && "h-full transition-colors hover:border-primary/50")}>
       <p className="text-xs text-muted-foreground">{label}</p>
       <p
         className={cn(
-          "font-mono text-2xl font-semibold tabular-nums",
+          // Shrinks with the card so long amounts stay on one line.
+          "font-mono text-[length:min(1.5rem,10cqi)] font-semibold whitespace-nowrap tabular-nums",
           tone === "warn" && "text-tone-warn",
           tone === "positive" && "text-tone-positive",
         )}
