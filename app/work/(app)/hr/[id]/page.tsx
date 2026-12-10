@@ -12,6 +12,8 @@ import { AbsenceManager } from "@/components/work/team/absence-manager";
 import { HrProfileForm } from "@/components/work/hr/hr-profile-form";
 import { HrDocuments } from "@/components/work/hr/hr-documents";
 import { CONTRACT_LABEL, money, PERIOD_LABEL } from "@/components/work/hr/labels";
+import { PayDetails } from "@/components/work/hr/pay-details";
+import { payDetails } from "@/lib/work/payroll";
 
 export const metadata: Metadata = { title: "Ficha de empleado · O R-K WORK" };
 
@@ -39,6 +41,7 @@ export default async function HrFilePage({ params }: { params: Promise<{ id: str
   const bal = vacationBalance(profile.startDate, absences);
   const upcoming = absences.filter((a) => a.endOn >= new Date().toLocaleDateString("en-CA"));
   const past = absences.filter((a) => !upcoming.includes(a) && a.status === "approved");
+  const details = pay && file ? payDetails(file, payroll, { today: new Date().toLocaleDateString("en-CA"), vacationDays: bal.available }) : null;
   const day = (s: string) => new Date(`${s}T12:00:00`).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
 
   return (
@@ -144,6 +147,7 @@ export default async function HrFilePage({ params }: { params: Promise<{ id: str
               ) : null}
             </Card>
           ) : null}
+          {details ? <PayDetails details={details} hasWindows={(file?.payWindows.length ?? 0) > 0} /> : null}
           <Link href={`/work/team/${id}`} className="text-xs text-primary hover:underline">
             Ver ficha en Team (tareas, horas, organigrama)
           </Link>

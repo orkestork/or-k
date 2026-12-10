@@ -13,7 +13,8 @@ import { PersonAvatar } from "@/components/work/shared/people";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/work/ui/card";
 import { PendingRequests } from "@/components/work/hr/pending-requests";
 import { CONTRACT_LABEL, money } from "@/components/work/hr/labels";
-import { monthlyCost } from "@/lib/work/payroll";
+import { monthlyCost, payDetails } from "@/lib/work/payroll";
+import { Wallet } from "lucide-react";
 
 export const metadata: Metadata = { title: "Recursos humanos · O R-K WORK" };
 
@@ -66,6 +67,23 @@ export default async function HrPage() {
   const canSeePay = seesPay(me);
   const payrollTotal = canSeePay ? staff.reduce((a, u) => a + costOf(u.id), 0) : 0;
   const missing = staff.filter((u) => !fileOf(u.id)?.startDate);
+  const payRows = canSeePay
+    ? staff
+        .map((u) => {
+          const f = fileOf(u.id);
+          if (!f) return null;
+          const bal = vacationBalance(f.startDate ?? null, absences.filter((a) => a.userId === u.id));
+          const d = payDetails(f, payroll, { today, vacationDays: bal.available });
+          if (!d) return null;
+          const next = d.payments.filter((x) => x.due).sort((a, b) => a.due!.localeCompare(b.due!))[0] ?? d.payments[0] ?? null;
+          return { u, f, d, next, prima: d.benefits.find((b) => b.label.startsWith("Prima")) ?? null };
+        })
+        .filter(Boolean)
+        .map((x) => x!)
+        .sort((a, b) => (a.next?.due ?? "9999").localeCompare(b.next?.due ?? "9999"))
+    : [];
+  const primaTotal = payRows.reduce((a, r) => a + (r.prima?.amount ?? 0), 0);
+  const primaLabel = payRows.find((r) => r.prima)?.prima;
 
   return (
     <PayrollVisibilityProvider className="mx-auto max-w-7xl">
@@ -165,6 +183,70 @@ export default async function HrPage() {
               ) : null}
             </CardContent>
           </Card>
+          {payRows.length ? (
+            <Card className="gap-0 py-0">
+              <CardHeader className="border-b border-border py-3">
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <Wallet className="size-4 text-muted-foreground" /> Pagos de nómina
+                  {primaLabel ? (
+                    <span className="font-normal text-muted-foreground">
+                      · {primaLabel.label.toLowerCase()} del equipo <PayrollValue value={money(primaTotal)} /> (a más tardar el {day(primaLabel.due)})
+                    </span>
+                  ) : null}
+                  <span className="ml-auto">
+                    <PayrollVisibilityToggle />
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="overflow-x-auto p-0">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-muted-foreground">
+                      <th className="px-4 py-2 font-medium">Persona</th>
+                      <th className="px-3 py-2 font-medium">Se paga</th>
+                      <th className="px-3 py-2 font-medium">Próximo pago</th>
+                      <th className="px-3 py-2 text-right font-medium">Neto por pago</th>
+                      <th className="px-3 py-2 text-right font-medium">Neto del mes</th>
+                      <th className="px-4 py-2 text-right font-medium">{primaLabel?.label ?? "Prima"}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {payRows.map(({ u, f, d, next, prima }) => (
+                      <tr key={u.id} className="hover:bg-muted/40">
+                        <td className="px-4 py-2.5">
+                          <Link href={`/work/hr/${u.id}`} className="flex items-center gap-2 hover:text-primary">
+                            <PersonAvatar person={u} size="sm" />
+                            {u.name}
+                          </Link>
+                        </td>
+                        <td className="px-3 py-2.5 text-muted-foreground">
+                          {d.perDelivery
+                            ? "Por entrega"
+                            : `${f.paymentFrequency === "biweekly" ? "Quincenal" : "Mensual"}${
+                                f.payWindows.length ? ` · ${f.payWindows.map((w) => `${w.from}–${w.to}`).join(" y ")}` : ""
+                              }`}
+                        </td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">{next?.due ? day(next.due) : <span className="text-muted-foreground">Sin días</span>}</td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                          {next ? <PayrollValue value={money(next.net)} /> : "—"}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                          <PayrollValue value={money(d.monthlyNet)} />
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                          {prima ? <PayrollValue value={money(prima.amount)} /> : <span className="text-xs text-muted-foreground">No aplica</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
+                  Neto = lo que se consigna, después de salud y pensión de la persona. Sin retención en la fuente. Abre cada ficha para
+                  ver el detalle, cesantías, intereses y la liquidación.
+                </p>
+              </CardContent>
+            </Card>
+          ) : null}
         </div>
 
         <aside className="flex flex-col gap-4">
