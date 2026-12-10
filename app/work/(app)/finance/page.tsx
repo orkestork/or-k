@@ -898,6 +898,7 @@ function CashBalance({
   const mIncome = month.paid + month.apps;
   const mCost = month.payroll + month.fixed + month.appsCost + month.other + month.budgeted;
   const mProfit = mIncome - mCost;
+  const ifAll = mProfit + month.pending;
   const scale = Math.max(1, mIncome + month.pending, mCost);
   const pct = (n: number) => `${(n / scale) * 100}%`;
   const ofIncome = (n: number) => (mIncome ? `${Math.round((n / mIncome) * 100)}%` : "—");
@@ -908,6 +909,7 @@ function CashBalance({
     { label: "Presupuestado", value: month.budgeted, className: "bg-primary/10" },
     { label: mProfit < 0 ? "Pérdida" : "Ganancia", value: Math.abs(mProfit), className: mProfit < 0 ? "bg-tone-warn" : "bg-tone-positive" },
   ];
+  const cell = "px-3 py-2 text-right font-mono tabular-nums";
 
   return (
     <Card className="gap-0 py-0">
@@ -919,11 +921,9 @@ function CashBalance({
       <CardContent className="flex flex-col gap-5 p-4">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <MetricCard
-            label="Entró en el mes"
+            label="Entra en el mes"
             value={money(Math.round(mIncome))}
-            hint={`Clientes ${money(month.paid)}${month.apps ? ` · aplicaciones ${money(Math.round(month.apps))}` : ""}${
-              month.pending ? ` · falta confirmar ${money(month.pending)}` : ""
-            }`}
+            hint={`Confirmado ${money(month.paid)} · falta confirmar ${money(month.pending)}${month.apps ? ` · aplicaciones ${money(Math.round(month.apps))}` : ""}`}
           />
           <MetricCard
             label="Gastos generales del mes"
@@ -934,31 +934,107 @@ function CashBalance({
             label="Ganancia del mes"
             value={signed(mProfit)}
             hint={
-              mIncome
-                ? mProfit < 0
-                  ? `Los gastos superan lo que entró en ${money(Math.round(-mProfit))}`
-                  : `Te quedan $${Math.round((mProfit / mIncome) * 100)} de cada $100 que entraron`
-                : month.pending
-                  ? `Si entra lo que falta: ${signed(month.pending - mCost)}`
-                  : "Aún no se confirma ningún pago este mes"
+              month.pending
+                ? `Con lo confirmado. Si entra lo que falta: ${signed(ifAll)}`
+                : mIncome
+                  ? mProfit < 0
+                    ? `Los gastos superan lo que entró en ${money(Math.round(-mProfit))}`
+                    : `Te quedan $${Math.round((mProfit / mIncome) * 100)} de cada $100 que entran`
+                  : "Confirma los pagos que entraron para ver la ganancia"
             }
             tone={mProfit < 0 ? "warn" : "positive"}
           />
           <MetricCard
             label="Punto de equilibrio"
             value={money(Math.round(breakEven))}
-            hint="Lo que tiene que entrar cada mes para cubrir nómina y gastos fijos activos"
+            hint="Lo que hay que facturar cada mes para cubrir nómina y gastos fijos activos"
           />
         </div>
 
+        <div className="overflow-x-auto rounded-md border border-border">
+          <table className="w-full text-sm whitespace-nowrap">
+            <thead>
+              <tr className="text-left text-xs text-muted-foreground">
+                <th className="px-3 py-2 font-medium">Mes</th>
+                <th className="px-3 py-2 text-right font-medium" title="Pagos de clientes que finanzas confirmó">Clientes</th>
+                <th className="px-3 py-2 text-right font-medium" title="Cuotas del mes que aún no se confirman: no suman">Falta confirmar</th>
+                <th className="px-3 py-2 text-right font-medium">Aplicaciones</th>
+                <th className="px-3 py-2 text-right font-medium">Entra (total)</th>
+                <th className="px-3 py-2 text-right font-medium">Nómina</th>
+                <th className="px-3 py-2 text-right font-medium">Gastos fijos</th>
+                <th className="px-3 py-2 text-right font-medium">Otros</th>
+                <th className="px-3 py-2 text-right font-medium" title="Presupuesto que aún no se ha gastado en el mes (sin nómina)">Presupuestado</th>
+                <th className="px-3 py-2 text-right font-medium">Gastos generales</th>
+                <th className="px-3 py-2 text-right font-medium">Ganancia</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="bg-muted/60 font-medium">
+                <td className="px-3 py-2 capitalize">{monthLabel(month.m, { month: "short", year: "numeric" })}</td>
+                <td className={cn(cell, "text-muted-foreground")}>{money(month.paid)}</td>
+                <td className={cn(cell, "text-muted-foreground")}>{money(month.pending)}</td>
+                <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(month.apps))}</td>
+                <td className={cell}>{money(Math.round(mIncome))}</td>
+                <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(month.payroll))}</td>
+                <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(month.fixed + month.appsCost))}</td>
+                <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(month.other))}</td>
+                <td className={cn(cell, "text-muted-foreground")}>{money(Math.round(month.budgeted))}</td>
+                <td className={cell}>{money(Math.round(mCost))}</td>
+                <td className={cn(cell, mProfit < 0 ? "text-tone-warn" : "text-tone-positive")}>{signed(mProfit)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex flex-col gap-3 text-sm">
+          <p className="text-xs font-medium capitalize">{monthLabel(month.m)} en detalle</p>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[6rem_minmax(0,1fr)_auto]">
+            <span className="text-muted-foreground">Entra</span>
+            <div className="order-last col-span-2 flex h-3 overflow-hidden rounded-full bg-muted sm:order-none sm:col-span-1">
+              <div className="h-full bg-tone-info" style={{ width: pct(month.paid) }} title={`Confirmado ${money(month.paid)}`} />
+              <div className="h-full bg-tone-positive/60" style={{ width: pct(month.apps) }} title={`Aplicaciones ${money(Math.round(month.apps))}`} />
+              <div className="h-full bg-tone-info/25" style={{ width: pct(month.pending) }} title={`Falta confirmar ${money(month.pending)}`} />
+            </div>
+            <span className="text-right font-mono text-xs tabular-nums">{money(Math.round(mIncome))}</span>
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[6rem_minmax(0,1fr)_auto]">
+            <span className="text-muted-foreground">Se reparte en</span>
+            <div className="order-last col-span-2 flex h-3 overflow-hidden rounded-full bg-muted sm:order-none sm:col-span-1">
+              {parts.map((p) => (
+                <div key={p.label} className={cn("h-full", p.className)} style={{ width: pct(p.value) }} title={`${p.label} ${money(Math.round(p.value))}`} />
+              ))}
+            </div>
+            <span className="text-right font-mono text-xs tabular-nums">{money(Math.round(Math.max(mIncome, mCost)))}</span>
+          </div>
+          <ul className="grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2 sm:pl-[6.75rem] lg:grid-cols-4">
+            <li className="flex items-center gap-2">
+              <span className="size-2 shrink-0 rounded-sm bg-tone-info" />
+              <span className="text-muted-foreground">Confirmado</span>
+              <span className="ml-auto font-mono tabular-nums">{money(month.paid)}</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="size-2 shrink-0 rounded-sm bg-tone-info/25" />
+              <span className="text-muted-foreground">Falta confirmar</span>
+              <span className="ml-auto font-mono tabular-nums">{money(month.pending)}</span>
+            </li>
+            {parts.map((p) => (
+              <li key={p.label} className="flex items-center gap-2">
+                <span className={cn("size-2 shrink-0 rounded-sm", p.className)} />
+                <span className="text-muted-foreground">{p.label}</span>
+                <span className="ml-auto font-mono tabular-nums">
+                  {money(Math.round(p.value))} <span className="text-muted-foreground">· {ofIncome(p.value)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
         {pendingList.length ? (
-          <div className="rounded-md border border-border">
-            <p className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
-              Falta confirmar · {money(month.pending)} · no cuenta hasta que finanzas confirme que la plata entró
-            </p>
-            <ul className="divide-y divide-border text-sm">
+          <div className="flex flex-col gap-2 text-sm">
+            <p className="text-xs font-medium">Pagos por confirmar · {money(month.pending)}</p>
+            <ul className="divide-y divide-border rounded-md border border-border">
               {pendingList.map(({ income: i, client: c }) => (
-                <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5">
                   <span className="flex min-w-0 flex-1 items-center gap-2">
                     {c ? <ClientMark name={c.name} logoText={c.logoText} color={c.accentColor} size={18} /> : null}
                     <span className="truncate">
@@ -976,47 +1052,10 @@ function CashBalance({
           </div>
         ) : null}
 
-        <div className="flex flex-col gap-3 text-sm">
-          <p className="text-xs font-medium capitalize">{monthLabel(month.m)} en detalle</p>
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[6rem_minmax(0,1fr)_auto]">
-            <span className="text-muted-foreground">Entró</span>
-            <div className="order-last col-span-2 flex h-3 overflow-hidden rounded-full bg-muted sm:order-none sm:col-span-1">
-              <div className="h-full bg-tone-info" style={{ width: pct(month.paid) }} title={`Clientes ${money(month.paid)}`} />
-              <div className="h-full bg-tone-positive/60" style={{ width: pct(month.apps) }} title={`Aplicaciones ${money(Math.round(month.apps))}`} />
-              <div
-                className="h-full bg-[repeating-linear-gradient(45deg,var(--color-muted-foreground)_0_2px,transparent_2px_6px)] opacity-30"
-                style={{ width: pct(month.pending) }}
-                title={`Falta confirmar ${money(month.pending)}`}
-              />
-            </div>
-            <span className="text-right font-mono text-xs tabular-nums">{money(Math.round(mIncome))}</span>
-          </div>
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[6rem_minmax(0,1fr)_auto]">
-            <span className="text-muted-foreground">Se reparte en</span>
-            <div className="order-last col-span-2 flex h-3 overflow-hidden rounded-full bg-muted sm:order-none sm:col-span-1">
-              {parts.map((p) => (
-                <div key={p.label} className={cn("h-full", p.className)} style={{ width: pct(p.value) }} title={`${p.label} ${money(Math.round(p.value))}`} />
-              ))}
-            </div>
-            <span className="text-right font-mono text-xs tabular-nums">{money(Math.round(Math.max(mIncome, mCost)))}</span>
-          </div>
-          <ul className="grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2 sm:pl-[6.75rem] lg:grid-cols-4">
-            {parts.map((p) => (
-              <li key={p.label} className="flex items-center gap-2">
-                <span className={cn("size-2 shrink-0 rounded-sm", p.className)} />
-                <span className="text-muted-foreground">{p.label}</span>
-                <span className="ml-auto font-mono tabular-nums">
-                  {money(Math.round(p.value))} <span className="text-muted-foreground">· {ofIncome(p.value)}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
         <p className="text-xs text-muted-foreground">
-          Solo cuenta la plata de clientes que finanzas o administración confirmó que entró, en el mes en que entró. Usa las flechas de
-          arriba para ver otro mes. &quot;Presupuestado&quot; es lo que pusiste en Presupuesto y aún no se ha gastado: al registrar el gasto
-          real, este reemplaza al presupuesto.
+          Solo suma la plata de clientes que finanzas o administración confirmó que entró, en el mes en que entró; lo que falta confirmar
+          se muestra aparte y no cuenta. Usa las flechas de arriba para ver otro mes. &quot;Presupuestado&quot; es lo que pusiste en
+          Presupuesto y aún no se ha gastado: al registrar el gasto real, este reemplaza al presupuesto.
           {inactiveFixed ? (
             <>
               {" "}
