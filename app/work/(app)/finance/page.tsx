@@ -109,9 +109,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     .map((u) => {
       const f = files.find((x) => x.userId === u.id);
       const c = f ? monthlyCost(f, params) : null;
-      return f && c ? { user: u, file: f, full: c.company } : null;
+      return f && c ? { user: u, file: f, full: c.company, net: c.employeeNet } : null;
     })
-    .filter(Boolean) as { user: (typeof users)[number]; file: (typeof files)[number]; full: number }[];
+    .filter(Boolean) as { user: (typeof users)[number]; file: (typeof files)[number]; full: number; net: number }[];
   /** Payroll of a month, prorated by the days each person is hired in it. */
   const payrollFor = (m: string) => {
     const [y, mo] = m.split("-").map(Number);
@@ -557,6 +557,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           <Card className="gap-2 p-4 text-sm">
             <p className="font-medium">
               Nómina (desde Recursos humanos) · {short(payrollRunRate)} al mes
+              <span className="font-normal text-muted-foreground">
+                {" "}
+                (neto a las personas {short(active.reduce((a, x) => a + x.net, 0))} · aparte {short(active.reduce((a, x) => a + x.full - x.net, 0))})
+              </span>
               <span className="font-normal text-muted-foreground"> · en {monthLabel(ym, { month: "long" })}: {short(payroll)}</span>
             </p>
             {active.length ? (
@@ -570,11 +574,14 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                       </Link>
                       <span className="text-right font-mono text-xs">
                         {money(x.full)}
+                        <span className="block font-sans text-muted-foreground">
+                          neto {money(x.net)} · aparte {money(x.full - x.net)}
+                        </span>
                         {!r ? (
                           <span className="block font-sans text-muted-foreground">ingresa {day(x.file.startDate!)}</span>
                         ) : r.partial ? (
                           <span className="block font-sans text-muted-foreground">
-                            este mes {money(r.cost)} ({r.days} días)
+                            este mes {money(r.cost)} ({r.days} días): neto {money(Math.round((x.net * r.cost) / x.full))}
                           </span>
                         ) : null}
                       </span>
