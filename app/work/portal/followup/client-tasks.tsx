@@ -1,7 +1,10 @@
 import { CheckCircle2, CircleDot, Clock3, CornerDownLeft, Send } from "lucide-react";
 import {
-  commitmentKey, readCommitment, type CommitmentFile, type FollowupItem,
+  commitmentKey, readCommitment, sessionDate, sessionKindLabel, sessionTitle, type CommitmentFile, type FollowupItem,
 } from "@/lib/work/implementation-followup";
+
+/** Where a task came from: the session's day and name. */
+export type TaskSession = { held_on: string; title: string; kind: "meeting" | "work" };
 import { ReviewCommitmentButton } from "./review-button";
 import { CommitmentFiles } from "./commitment-files";
 
@@ -24,8 +27,9 @@ function Badge({ item }: { item: FollowupItem }) {
 }
 
 /** The client portal's single task page: what the client has to do first, everything else after. */
-export function ClientTasks({ items, files, clientId, client }: {
+export function ClientTasks({ items, files, clientId, client, sessions }: {
   items: FollowupItem[];
+  sessions: Record<string, TaskSession>;
   files: CommitmentFile[];
   clientId?: string;
   client: string;
@@ -37,6 +41,10 @@ export function ClientTasks({ items, files, clientId, client }: {
   const mine = items.filter((item) => item.side === "client");
   const todo = mine.filter((item) => item.status === "pending" || item.status === "in_progress")
     .sort((a, b) => Number(returned(b)) - Number(returned(a)));
+  const day = (item: FollowupItem) => sessions[item.publication_id]?.held_on ?? item.published_at.slice(0, 10);
+  todo.sort((a, b) => day(b).localeCompare(day(a)) || Number(returned(b)) - Number(returned(a)));
+  const todoGroups = [...new Set(todo.map((item) => item.publication_id))]
+    .map((id) => ({ id, session: sessions[id], rows: todo.filter((item) => item.publication_id === id) }));
   const reviewing = mine.filter((item) => item.status === "in_review");
   const others = items.filter((item) => item.side !== "client" && item.status !== "approved");
   const approved = items.filter((item) => item.status === "approved");
@@ -64,8 +72,10 @@ export function ClientTasks({ items, files, clientId, client }: {
     {!items.length ? <p className="text-sm text-muted-foreground">Todavía no hay tareas. Aparecerán aquí después de cada reunión.</p> : <>
       <section className="space-y-3">
         <h2 className="font-display text-2xl uppercase">Por hacer</h2>
-        {todo.length ? <ul className="grid gap-3 lg:grid-cols-2">
-          {todo.map((item) => {
+        {todo.length ? <div className="space-y-6">{todoGroups.map(({ id, session, rows }) => <div key={id} className="space-y-3">
+          <SessionHeading session={session} fallback={rows[0].source_title} />
+          <ul className="grid gap-3 lg:grid-cols-2">
+          {rows.map((item) => {
             const { owner, text } = readCommitment(item.item);
             return <li key={commitmentKey(item)} className={`min-w-0 space-y-3 border bg-card p-4 sm:p-5 ${returned(item) ? "border-[#E3262F]/60" : "border-border"}`}>
               <div className="flex items-start justify-between gap-3">
@@ -78,30 +88,31 @@ export function ClientTasks({ items, files, clientId, client }: {
               </p>}
               <CommitmentFiles item={item} files={filesOf(item)} clientId={clientId} canUpload canRemoveAny={false} />
               <ReviewCommitmentButton key={item.status} item={item} administrator={false} />
-              <p className="text-xs text-muted-foreground">{item.source_title}</p>
             </li>;
           })}
-        </ul> : <p className="text-sm text-muted-foreground">No tienes tareas por hacer. 🎉</p>}
+          </ul>
+        </div>)}</div> : <p className="text-sm text-muted-foreground">No tienes tareas por hacer. 🎉</p>}
       </section>
 
       {reviewing.length > 0 && <TaskList title="En revisión de O R-K" hint="Ya las entregaste. No tienes que hacer nada por ahora."
-        items={reviewing} client={client} filesOf={filesOf} clientId={clientId} />}
+        items={reviewing} client={client} filesOf={filesOf} clientId={clientId} sessions={sessions} />}
 
       {others.length > 0 && <TaskList title="Lo que está haciendo O R-K" hint="Para que sepas en qué va el equipo. No requieren acción de tu parte."
-        items={others} client={client} filesOf={filesOf} />}
+        items={others} client={client} filesOf={filesOf} sessions={sessions} />}
 
       {approved.length > 0 && <details className="group border-t border-border pt-4">
         <summary className="cursor-pointer list-none font-display text-2xl uppercase marker:hidden">
           Aprobadas <span className="text-muted-foreground">({approved.length})</span>
           <span className="ml-2 text-sm font-normal normal-case text-primary group-open:hidden">Ver</span>
         </summary>
-        <div className="mt-3"><TaskList items={approved} client={client} filesOf={filesOf} /></div>
+        <div className="mt-3"><TaskList items={approved} client={client} filesOf={filesOf} sessions={sessions} /></div>
       </details>}
     </>}
   </section>;
 }
 
-function TaskList({ title, hint, items, client, filesOf, clientId }: {
+function TaskList({ title, hint, items, client, filesOf, clientId, sessions }: {
+  sessions: Record<string, TaskSession>;
   title?: string;
   hint?: string;
   items: FollowupItem[];
@@ -124,6 +135,9 @@ function TaskList({ title, hint, items, client, filesOf, clientId }: {
             <div className="min-w-0">
               <p className="text-xs font-semibold text-primary">{who(item, owner)}</p>
               <p className="break-words text-sm first-letter:uppercase">{text}</p>
+              {sessions[item.publication_id] && <p className="mt-1 text-xs text-muted-foreground">
+                {sessionKindLabel[sessions[item.publication_id].kind]} del {sessionDate(sessions[item.publication_id].held_on, { day: "numeric", month: "short" })}
+              </p>}
             </div>
             <Badge item={item} />
           </div>
@@ -132,4 +146,12 @@ function TaskList({ title, hint, items, client, filesOf, clientId }: {
       })}
     </ul>
   </section>;
+}
+
+function SessionHeading({ session, fallback }: { session?: TaskSession; fallback: string }) {
+  if (!session) return <p className="text-sm font-semibold">{fallback}</p>;
+  return <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border pb-2">
+    <p className="text-sm font-semibold first-letter:uppercase">{sessionDate(session.held_on, { weekday: "long", day: "numeric", month: "long" })}</p>
+    <p className="text-sm text-muted-foreground">{sessionKindLabel[session.kind]} · {sessionTitle(session.title)}</p>
+  </div>;
 }

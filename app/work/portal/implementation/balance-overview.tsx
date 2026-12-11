@@ -4,7 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 import { implementationDate, implementationDuration } from "@/lib/work/implementation";
 import { portalPlanPeriod, portalPlanUsage, type PortalPlan } from "./plan-data";
 
-export function ImplementationBalanceOverview({ plans }: { plans: PortalPlan[] }) {
+export function ImplementationBalanceOverview({ plans, linked = true }: { plans: PortalPlan[]; linked?: boolean }) {
   const { month, today } = portalPlanPeriod();
 
   return <section aria-label="Tus horas de implementación" className="space-y-4">
@@ -53,9 +53,9 @@ export function ImplementationBalanceOverview({ plans }: { plans: PortalPlan[] }
               </p>
               {plan.starts_on && plan.ends_on && <p>Plan del {implementationDate(plan.starts_on)} al {implementationDate(plan.ends_on)}</p>}
             </div>
-            <Link href="/work/portal/implementation" className="inline-flex items-center gap-1.5 border-b border-[#4B1F8C] pb-0.5 text-sm font-semibold text-[#4B1F8C] hover:text-[#0B0710]">
+            {linked && <Link href="/work/portal/implementation" className="inline-flex items-center gap-1.5 border-b border-[#4B1F8C] pb-0.5 text-sm font-semibold text-[#4B1F8C] hover:text-[#0B0710]">
               Ver historial y actas <ArrowUpRight aria-hidden className="size-4" />
-            </Link>
+            </Link>}
           </div>
         </div>
       </article>;

@@ -1,97 +1,110 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CheckCircle2, CircleDot, Clock3, CornerDownLeft, ExternalLink, Send } from "lucide-react";
 import { getMe } from "@/lib/work/data";
 import { createClient } from "@/lib/work/supabase/server";
-import { implementationDate, implementationDuration } from "@/lib/work/implementation";
-import { PageHeader } from "@/components/work/shared/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/work/ui/card";
+import { getPortalSessions } from "@/lib/work/portal-sessions";
+import {
+  readCommitment, sessionDate, sessionKindLabel, sessionTitle, type FollowupItem,
+} from "@/lib/work/implementation-followup";
 
-import { getPortalImplementationPlans, portalPlanPeriod, portalPlanUsage } from "./plan-data";
+import { getPortalImplementationPlans } from "./plan-data";
+import { ImplementationBalanceOverview } from "./balance-overview";
 import { LiveImplementationBalance } from "./live-balance";
 
 export const metadata: Metadata = { title: "Implementación · Portal O R-K" };
 
-type Publication = {
-  id: string;
-  title: string;
-  summary: string;
-  meeting_id: string | null;
-  responsibilities: string[];
-  reference_urls: string[];
-  published_at: string;
-};
+function taskState(item: FollowupItem) {
+  if (item.status === "approved") return { label: "Aprobada", icon: CheckCircle2, className: "text-tone-positive" };
+  if (item.status === "in_review") return { label: "En revisión", icon: Send, className: "text-primary" };
+  if (item.feedback) return { label: "Devuelta", icon: CornerDownLeft, className: "text-destructive" };
+  if (item.status === "in_progress") return { label: "En curso", icon: Clock3, className: "text-primary" };
+  return { label: "Por hacer", icon: CircleDot, className: "text-muted-foreground" };
+}
 
 export default async function PortalImplementation() {
   const me = await getMe();
   if (!me?.active || me.role !== "client" || !me.clientId) redirect("/work/portal");
   const supabase = await createClient();
-  const [plan, publications] = await Promise.all([
+  const [plan, { sessions, unavailable }, followup] = await Promise.all([
     getPortalImplementationPlans(me.clientId),
-    supabase.from("work_implementation_publications")
-      .select("id,title,summary,meeting_id,responsibilities,reference_urls,published_at")
-      .eq("client_id", me.clientId).order("published_at", { ascending: false }),
+    getPortalSessions(me.clientId),
+    supabase.rpc("work_implementation_followup_status", { target_client: me.clientId }),
   ]);
+  const tasks = (followup.data ?? []) as FollowupItem[];
+  const sideLabel = { client: "Tu equipo", ork: "O R-K", joint: "Ambos" } as const;
 
-  const plans = plan.plans;
-  const results = (publications.data ?? []) as Publication[];
-  const { month, today } = portalPlanPeriod();
-
-  return <div className="space-y-6">
+  return <div className="space-y-10">
     <LiveImplementationBalance clientId={me.clientId} />
-    <PageHeader title="Implementación" description="Consulta tus horas y los resultados de cada reunión." />
-    <section aria-label="Consumo de horas" className="space-y-3">
-      <h2 className="text-lg font-semibold">Consumo de horas · {month}</h2>
-      {plan.unavailable ? <p role="alert" className="text-sm text-muted-foreground">El saldo de horas no está disponible.</p>
-        : !plans.length ? <p className="text-sm text-muted-foreground">Tu cuenta aún no tiene un plan de horas.</p>
-        : <div className="grid gap-3 md:grid-cols-2">
-          {plans.map((item) => {
-            const { used, totalUsed, periodRemaining, active, monthlyRemaining, available } = portalPlanUsage(item, today);
-            return <Card key={item.id}>
-              <CardHeader><CardTitle>{item.name}</CardTitle></CardHeader>
-              <CardContent className="space-y-2 text-sm">
-                <p><strong>{implementationDuration(used)} consumidas</strong> · {implementationDuration(available)} disponibles este mes</p>
-                <p className="text-muted-foreground">Tope mensual {implementationDuration(item.monthly_minutes)}
-                  {item.monthly_minimum_minutes > 0 && <> · Mínimo mensual {implementationDuration(item.monthly_minimum_minutes)}</>}
-                  {monthlyRemaining < 0 && <> · {implementationDuration(-monthlyRemaining)} de exceso mensual</>}
-                </p>
-                {item.starts_on && item.ends_on && item.period_minutes !== null && periodRemaining !== null && <div className="border-t border-border pt-2 text-muted-foreground">
-                  <p>{implementationDate(item.starts_on)} a {implementationDate(item.ends_on)}</p>
-                  <p>{implementationDuration(totalUsed)} de {implementationDuration(item.period_minutes)} consumidas
-                    {periodRemaining < 0 && <> · {implementationDuration(-periodRemaining)} de exceso</>}
-                    {!active && <> · {today < item.starts_on ? "Por iniciar" : "Finalizado"}</>}
+
+    <div className="space-y-3">
+      <h1 className="font-display text-4xl uppercase leading-none sm:text-6xl">Implementación.</h1>
+      <p className="max-w-2xl text-sm text-muted-foreground">Tus horas del mes y, más abajo, lo que pasó en cada reunión, ordenado por fecha.</p>
+    </div>
+
+    {plan.unavailable ? <p role="alert" className="text-sm text-muted-foreground">El saldo de horas no está disponible.</p>
+      : plan.plans.length ? <ImplementationBalanceOverview plans={plan.plans} linked={false} /> : null}
+
+    <section aria-labelledby="historial" className="space-y-5">
+      <h2 id="historial" className="font-display text-2xl uppercase sm:text-3xl">Historial por fecha</h2>
+      {unavailable ? <p role="alert" className="text-sm text-muted-foreground">El historial no está disponible.</p>
+        : !sessions.length ? <p className="text-sm text-muted-foreground">Aquí aparecerá el resumen de cada reunión en cuanto O R-K lo comparta.</p>
+        : <ol className="relative space-y-6 border-l border-border pl-5 sm:pl-8">
+          {sessions.map((session) => {
+            const rows = tasks.filter((item) => item.publication_id === session.id);
+            const open = rows.filter((item) => item.side === "client" && (item.status === "pending" || item.status === "in_progress")).length;
+            return <li key={session.id} id={`sesion-${session.id}`} className="relative scroll-mt-6">
+              <span aria-hidden className="absolute -left-[25px] top-1.5 size-2.5 rounded-full bg-primary ring-4 ring-background sm:-left-[37px]" />
+              <article className="space-y-4 border border-border bg-card p-4 sm:p-6">
+                <header className="space-y-1">
+                  <p className="text-xs font-semibold uppercase tracking-widest text-primary">
+                    {sessionDate(session.held_on, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
                   </p>
+                  <h3 className="text-lg font-semibold leading-snug first-letter:uppercase">{sessionTitle(session.title)}</h3>
+                  <p className="text-xs text-muted-foreground">{sessionKindLabel[session.kind]}</p>
+                </header>
+
+                <details className="group" open={session === sessions[0]}>
+                  <summary className="cursor-pointer list-none text-sm font-semibold text-primary marker:hidden">
+                    <span className="group-open:hidden">Ver resumen</span><span className="hidden group-open:inline">Ocultar resumen</span>
+                  </summary>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">{session.summary}</p>
+                </details>
+
+                {session.reference_urls.length > 0 && <ul className="flex flex-wrap gap-2">
+                  {[...new Set(session.reference_urls)].map((url, index) => <li key={url}>
+                    <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 border border-border px-2.5 py-1 text-xs font-medium hover:border-primary hover:text-primary">
+                      <ExternalLink aria-hidden className="size-3.5" /> Material {index + 1}
+                    </a>
+                  </li>)}
+                </ul>}
+
+                {rows.length > 0 && <div className="space-y-2 border-t border-border pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold">Tareas que salieron de aquí</p>
+                    {open > 0 && <Link href="/work/portal/followup" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+                      {open} por hacer de tu equipo <ArrowRight aria-hidden className="size-4" />
+                    </Link>}
+                  </div>
+                  <ul className="divide-y divide-border">
+                    {rows.map((item) => {
+                      const { owner, text } = readCommitment(item.item);
+                      const { label, icon: Icon, className } = taskState(item);
+                      return <li key={`${item.side}-${item.item_hash}`} className="flex items-start gap-3 py-2 text-sm">
+                        <Icon aria-label={label} className={`mt-0.5 size-4 shrink-0 ${className}`} />
+                        <span className="min-w-0 flex-1 break-words">
+                          <span className="font-medium">{owner || sideLabel[item.side]}:</span> {text}
+                        </span>
+                        <span className={`shrink-0 text-xs font-medium ${className}`}>{label}</span>
+                      </li>;
+                    })}
+                  </ul>
                 </div>}
-              </CardContent>
-            </Card>;
+              </article>
+            </li>;
           })}
-        </div>}
-    </section>
-    <Link href="/work/portal/followup" className="flex items-center justify-between gap-3 border border-border bg-card p-4 text-sm hover:border-primary">
-      <span><strong className="block">Tareas de tu equipo</strong>
-        <span className="text-muted-foreground">Las tareas que salen de cada reunión, con su estado y documentos, están en Tareas.</span></span>
-      <ArrowRight aria-hidden className="size-4 shrink-0 text-primary" />
-    </Link>
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold">Resultados de las reuniones</h2>
-      {publications.error ? <p role="alert" className="text-sm text-muted-foreground">Los resultados no están disponibles.</p>
-        : !results.length ? <p className="text-sm text-muted-foreground">Aún no hay resultados compartidos.</p>
-        : results.map((item) => <article key={item.id} id={`resultado-${item.id}`} className="scroll-mt-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>{item.title}</CardTitle>
-              <p className="text-sm text-muted-foreground">{item.meeting_id ? "Reunión" : "Entrega aprobada"} · {implementationDate(item.published_at)}</p>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              <p className="whitespace-pre-wrap break-words">{item.summary}</p>
-              {item.reference_urls.length > 0 && <ul className="space-y-1">
-                {[...new Set(item.reference_urls)].map((url, index) =>
-                  <li key={url}><a href={url} className="text-primary underline" target="_blank" rel="noreferrer">Abrir material {index + 1}</a></li>)}
-              </ul>}
-            </CardContent>
-          </Card>
-        </article>)}
+        </ol>}
     </section>
   </div>;
 }
