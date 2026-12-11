@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ArrowUpRight, CheckCircle2, Circle, Clock3, Send } from "lucide-react";
-import { followupAgenda, followupSideLabels, followupSides, followupStatuses, followupStatusLabels, readCommitment, type FollowupItem } from "@/lib/work/implementation-followup";
+import { followupAgenda, followupSideLabels, followupSides, followupStatuses, followupStatusLabels, readCommitment, commitmentKey, type CommitmentFile, type FollowupItem } from "@/lib/work/implementation-followup";
 import { ReviewCommitmentButton } from "./review-button";
+import { CommitmentFiles } from "./commitment-files";
 
 const stageAppearance = {
   pending: { icon: Circle, className: "bg-[#E9E1D6] text-[#0B0710]" },
@@ -16,9 +17,11 @@ export const followupViews = [
   { key: "reunion", label: "Próxima reunión" },
 ] as const;
 
-export function FollowupBoard({ view, items, path, client, access, error, meetingHref }: {
+export function FollowupBoard({ view, items, files = [], clientId, path, client, access, error, meetingHref }: {
   view?: string;
   items: FollowupItem[];
+  files?: CommitmentFile[];
+  clientId?: string;
   path: string;
   client: string;
   access: "admin" | "client" | "read";
@@ -27,6 +30,8 @@ export function FollowupBoard({ view, items, path, client, access, error, meetin
 }) {
   const current = followupViews.find((tab) => tab.key === view) ?? followupViews[0];
   const groups = Object.fromEntries(followupStatuses.map((status) => [status, items.filter((item) => item.status === status)]));
+  const filesByItem = new Map<string, CommitmentFile[]>();
+  for (const file of files) filesByItem.set(commitmentKey(file), [...filesByItem.get(commitmentKey(file)) ?? [], file]);
   const sideLabel = (side: FollowupItem["side"]) => side === "client" ? client : followupSideLabels[side];
 
   function list(rows: FollowupItem[]) {
@@ -45,6 +50,8 @@ export function FollowupBoard({ view, items, path, client, access, error, meetin
           {item.feedback && <p className="whitespace-pre-wrap break-words border-l-2 border-primary bg-muted p-3 text-xs">
             <strong className="block">Observación de revisión</strong>{item.feedback}
           </p>}
+          <CommitmentFiles item={item} files={filesByItem.get(commitmentKey(item)) ?? []} clientId={clientId}
+            canUpload={access === "client"} canRemoveAny={access === "admin"} />
           {mayReview && <ReviewCommitmentButton key={item.status} item={item} administrator={access === "admin"} />}
         </li>;
       })}

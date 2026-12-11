@@ -61,3 +61,29 @@ export function followupAgenda(items: FollowupItem[], now = Date.now()) {
   });
   return [...blocks, "4. Acordar responsables, fechas y próximos pasos."].join("\n\n");
 }
+
+export const commitmentFilesBucket = "work-commitment-files";
+export const maxCommitmentFiles = 10;
+
+export type CommitmentFile = {
+  id: string;
+  publication_id: string;
+  side: FollowupSide;
+  item_hash: string;
+  name: string;
+  uploaded_at: string;
+  mine: boolean;
+};
+
+export const commitmentKey = (item: { publication_id: string; side: FollowupSide; item_hash: string }) =>
+  `${item.publication_id}:${item.side}:${item.item_hash}`;
+
+/** "3 de diciembre de 2026" for a yyyy-mm-dd day. */
+export const sessionDate = (day: string, options: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" }) =>
+  new Date(`${day}T12:00:00`).toLocaleDateString("es-CO", options);
+
+/** The session title without the date it repeats ("Jornada del 3 de diciembre de 2026 · Kickoff" → "Kickoff"). */
+export const sessionTitle = (title: string) =>
+  title.replace(/^(?:jornada|reuni[oó]n|sesi[oó]n)(?: de referencia)? del? \d{1,2} de [a-záéíóú]+(?: de \d{4})?\s*[·:\-–]\s*/i, "").trim() || title;
+
+export const sessionKindLabel = { meeting: "Reunión", work: "Jornada de trabajo" } as const;

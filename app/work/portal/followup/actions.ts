@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/work/auth/session";
 import { createClient } from "@/lib/work/supabase/server";
-import { followupSides, followupStatuses, type FollowupSide, type FollowupStatus } from "@/lib/work/implementation-followup";
+import { adminConfigured, createAdminClient } from "@/lib/work/supabase/admin";
+import { commitmentFilesBucket, followupSides, followupStatuses, type FollowupSide, type FollowupStatus } from "@/lib/work/implementation-followup";
 
 export async function reviewCommitment(publicationId: string, side: FollowupSide, hash: string, from: FollowupStatus, to: FollowupStatus, note = "") {
   const user = await getCurrentUser();
@@ -19,5 +20,40 @@ export async function reviewCommitment(publicationId: string, side: FollowupSide
   revalidatePath("/work/portal/followup");
   revalidatePath("/work/clients/[id]/followup", "page");
   revalidatePath("/work/meetings");
+  return null;
+}
+
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+function refreshFollowup() {
+  revalidatePath("/work/portal/followup");
+  revalidatePath("/work/clients/[id]/followup", "page");
+}
+
+export async function attachCommitmentFile(publicationId: string, hash: string, path: string, name: string) {
+  const user = await getCurrentUser();
+  if (!user?.active || !uuid.test(publicationId) || !/^[a-f0-9]{32}$/i.test(hash) || name.length > 255) {
+    return "No se pudo registrar el documento.";
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("work_attach_commitment_file", {
+    target_publication: publicationId, target_side: "client", target_hash: hash, file_path: path, file_name: name,
+  });
+  if (error) {
+    await supabase.storage.from(commitmentFilesBucket).remove([path]).catch(() => undefined);
+    return error.code === "22023" || error.code === "42501" ? error.message : "No se pudo registrar el documento.";
+  }
+  refreshFollowup();
+  return null;
+}
+
+export async function removeCommitmentFile(fileId: string) {
+  const user = await getCurrentUser();
+  if (!user?.active || !uuid.test(fileId)) return "No se pudo eliminar el documento.";
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("work_remove_commitment_file", { target_file: fileId });
+  if (error) return error.code === "42501" ? error.message : "No se pudo eliminar el documento.";
+  if (typeof data === "string" && adminConfigured) await createAdminClient().storage.from(commitmentFilesBucket).remove([data]);
+  refreshFollowup();
   return null;
 }
