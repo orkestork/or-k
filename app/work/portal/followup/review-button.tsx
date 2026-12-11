@@ -24,6 +24,10 @@ export function ReviewCommitmentButton({ item, administrator }: { item: Followup
   }
 
   if (!administrator && (item.status === "in_review" || item.status === "approved")) return null;
+  // The client starts and hands in its own tasks; O R-K only reviews them.
+  if (administrator && item.side === "client" && (item.status === "pending" || item.status === "in_progress")) {
+    return <p className="text-xs text-muted-foreground">Esperando a que el cliente la entregue. Cuando lo haga, podrás aprobarla o devolverla.</p>;
+  }
 
   return <div className="space-y-2">
     <div className="flex flex-wrap items-center gap-2">
