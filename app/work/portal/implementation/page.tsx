@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ArrowRight } from "lucide-react";
 import { getMe } from "@/lib/work/data";
 import { createClient } from "@/lib/work/supabase/server";
 import { implementationDate, implementationDuration } from "@/lib/work/implementation";
@@ -38,7 +40,7 @@ export default async function PortalImplementation() {
 
   return <div className="space-y-6">
     <LiveImplementationBalance clientId={me.clientId} />
-    <PageHeader title="Implementación" description="Consulta tus horas, los resultados compartidos y las responsabilidades de tu equipo." />
+    <PageHeader title="Implementación" description="Consulta tus horas y los resultados de cada reunión." />
     <section aria-label="Consumo de horas" className="space-y-3">
       <h2 className="text-lg font-semibold">Consumo de horas · {month}</h2>
       {plan.unavailable ? <p role="alert" className="text-sm text-muted-foreground">El saldo de horas no está disponible.</p>
@@ -66,19 +68,13 @@ export default async function PortalImplementation() {
           })}
         </div>}
     </section>
+    <Link href="/work/portal/followup" className="flex items-center justify-between gap-3 border border-border bg-card p-4 text-sm hover:border-primary">
+      <span><strong className="block">Tareas de tu equipo</strong>
+        <span className="text-muted-foreground">Las tareas que salen de cada reunión, con su estado y documentos, están en Tareas.</span></span>
+      <ArrowRight aria-hidden className="size-4 shrink-0 text-primary" />
+    </Link>
     <section className="space-y-3">
-      <h2 className="text-lg font-semibold">Responsabilidades de tu equipo</h2>
-      {publications.error ? <p role="alert" className="text-sm text-muted-foreground">Las responsabilidades no están disponibles.</p>
-        : results.some((result) => result.responsibilities.length) ? <ul className="space-y-2">
-          {results.flatMap((result) => result.responsibilities.map((responsibility, index) =>
-            <li key={result.id + "-" + index} className="rounded-md border border-border bg-card p-3 text-sm">
-              <p className="whitespace-pre-wrap break-words">{responsibility}</p>
-              <a className="text-xs text-primary underline" href={`#resultado-${result.id}`}>{result.title}</a>
-            </li>))}
-        </ul> : <p className="text-sm text-muted-foreground">Aún no hay responsabilidades compartidas.</p>}
-    </section>
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold">Resultados compartidos</h2>
+      <h2 className="text-lg font-semibold">Resultados de las reuniones</h2>
       {publications.error ? <p role="alert" className="text-sm text-muted-foreground">Los resultados no están disponibles.</p>
         : !results.length ? <p className="text-sm text-muted-foreground">Aún no hay resultados compartidos.</p>
         : results.map((item) => <article key={item.id} id={`resultado-${item.id}`} className="scroll-mt-6">

@@ -28,10 +28,10 @@ export function ReviewCommitmentButton({ item, administrator }: { item: Followup
   return <div className="space-y-2">
     <div className="flex flex-wrap items-center gap-2">
       {item.status === "pending" && <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => change("in_progress")}>
-        <Play aria-hidden /> Iniciar
+        <Play aria-hidden /> {administrator ? "Iniciar" : "Marcar en curso"}
       </Button>}
-      {(item.status === "pending" || item.status === "in_progress") && <Button type="button" size="sm" disabled={pending} onClick={() => change("in_review")}>
-        Enviar a revisión <ArrowUpRight aria-hidden />
+      {(item.status === "pending" || item.status === "in_progress") && <Button type="button" size="sm" disabled={pending} onClick={() => change("in_review")} className={administrator ? undefined : "order-first"}>
+        {administrator ? "Enviar a revisión" : "Entregar"} <ArrowUpRight aria-hidden />
       </Button>}
       {item.status === "in_review" && <>
         <Button type="button" size="sm" disabled={pending} onClick={() => change("approved")}><Check aria-hidden /> Aprobar</Button>

@@ -61,3 +61,19 @@ export function followupAgenda(items: FollowupItem[], now = Date.now()) {
   });
   return [...blocks, "4. Acordar responsables, fechas y próximos pasos."].join("\n\n");
 }
+
+export const commitmentFilesBucket = "work-commitment-files";
+export const maxCommitmentFiles = 10;
+
+export type CommitmentFile = {
+  id: string;
+  publication_id: string;
+  side: FollowupSide;
+  item_hash: string;
+  name: string;
+  uploaded_at: string;
+  mine: boolean;
+};
+
+export const commitmentKey = (item: { publication_id: string; side: FollowupSide; item_hash: string }) =>
+  `${item.publication_id}:${item.side}:${item.item_hash}`;

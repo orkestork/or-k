@@ -13,6 +13,8 @@ import { PersonAvatar } from "@/components/work/shared/people";
 import { ImplementationBalanceOverview } from "./implementation/balance-overview";
 import { LiveImplementationBalance } from "./implementation/live-balance";
 import { getPortalImplementationPlans } from "./implementation/plan-data";
+import { createClient } from "@/lib/work/supabase/server";
+import type { FollowupItem } from "@/lib/work/implementation-followup";
 import { clientActivity, clientProgress, clientStage, clientStatus } from "@/components/work/portal/client-status";
 
 export const metadata: Metadata = { title: "Tu proyecto · O R-K" };
@@ -24,9 +26,9 @@ const today = () => new Date().toLocaleDateString("en-CA");
 
 export default async function PortalHome() {
   const [all, me, projects, users] = await Promise.all([getRequests(), getMe(), getProjects(), getUsers()]);
-  const [client, docs, implementation] = me?.clientId
-    ? await Promise.all([getClient(me.clientId), getClientDocs(me.clientId), getPortalImplementationPlans(me.clientId)])
-    : [null, [], null];
+  const [client, docs, implementation, tasks] = me?.clientId
+    ? await Promise.all([getClient(me.clientId), getClientDocs(me.clientId), getPortalImplementationPlans(me.clientId), clientTasks(me.clientId)])
+    : [null, [], null, []];
   const requests = all
     .filter((r) => r.state !== "archived")
     .sort((a, b) => startOf(a).localeCompare(startOf(b)) || a.id.localeCompare(b.id));
@@ -53,6 +55,7 @@ export default async function PortalHome() {
   const overview = <>
     <Greeting name={me?.name ?? ""} clientName={client?.name ?? ""} branded={hasPlans} />
     {me?.clientId && <LiveImplementationBalance clientId={me.clientId} />}
+    <TasksCallout tasks={tasks} />
     {implementation?.unavailable && <p role="alert" className="text-sm text-muted-foreground">El saldo de implementación no está disponible.</p>}
     {implementation && hasPlans && <ImplementationBalanceOverview plans={implementation.plans} />}
   </>;
@@ -231,6 +234,28 @@ export default async function PortalHome() {
       </div>
     </div>
   );
+}
+
+async function clientTasks(clientId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("work_implementation_followup_status", { target_client: clientId });
+  return ((data ?? []) as FollowupItem[]).filter((item) => item.side === "client");
+}
+
+function TasksCallout({ tasks }: { tasks: FollowupItem[] }) {
+  const todo = tasks.filter((item) => item.status === "pending" || item.status === "in_progress");
+  const returned = todo.filter((item) => item.feedback).length;
+  const reviewing = tasks.filter((item) => item.status === "in_review").length;
+  if (!todo.length && !reviewing) return null;
+  return <Link href="/work/portal/followup" className="flex flex-wrap items-center justify-between gap-3 border border-primary/40 bg-primary/5 p-4 transition-colors hover:border-primary sm:p-5">
+    <span>
+      <strong className="block text-base">{todo.length ? `Tienes ${todo.length} ${todo.length === 1 ? "tarea" : "tareas"} por hacer` : "Tus tareas están en revisión"}</strong>
+      <span className="text-sm text-muted-foreground">
+        {[returned && `${returned} ${returned === 1 ? "devuelta" : "devueltas"} con comentarios`, reviewing && `${reviewing} en revisión de O R-K`].filter(Boolean).join(" · ") || "Entrégalas desde Tareas cuando estén listas."}
+      </span>
+    </span>
+    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary">Ver tareas <ArrowRight aria-hidden className="size-4" /></span>
+  </Link>;
 }
 
 function Greeting({ name, clientName, branded }: { name: string; clientName: string; branded: boolean }) {
