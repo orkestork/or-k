@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, CheckCircle2, Clock3, FileText, Inbox, Mail, NotebookPen, Plus, Sparkles } from "lucide-react";
+import { ArrowRight, Building2, CalendarDays, CheckCircle2, Clock3, FileText, Inbox, Mail, NotebookPen, Plus, Sparkles } from "lucide-react";
 import type { Project, Request } from "@/types/work/domain";
 import { getClient, getClientDocs, getMe, getProjects, getRequests, getUsers } from "@/lib/work/data";
 import { relativeTime } from "@/lib/work/format";
@@ -14,7 +14,9 @@ import { ImplementationBalanceOverview } from "./implementation/balance-overview
 import { LiveImplementationBalance } from "./implementation/live-balance";
 import { getPortalImplementationPlans } from "./implementation/plan-data";
 import { createClient } from "@/lib/work/supabase/server";
-import type { FollowupItem } from "@/lib/work/implementation-followup";
+import {
+  commitmentKey, companyResolver, companySlug, generalCompany, type CommitmentCompany, type FollowupItem,
+} from "@/lib/work/implementation-followup";
 import { clientActivity, clientProgress, clientStage, clientStatus } from "@/components/work/portal/client-status";
 
 export const metadata: Metadata = { title: "Tu proyecto · O R-K" };
@@ -28,7 +30,7 @@ export default async function PortalHome() {
   const [all, me, projects, users] = await Promise.all([getRequests(), getMe(), getProjects(), getUsers()]);
   const [client, docs, implementation, tasks] = me?.clientId
     ? await Promise.all([getClient(me.clientId), getClientDocs(me.clientId), getPortalImplementationPlans(me.clientId), clientTasks(me.clientId)])
-    : [null, [], null, []];
+    : [null, [], null, { items: [], placed: [] }];
   const requests = all
     .filter((r) => r.state !== "archived")
     .sort((a, b) => startOf(a).localeCompare(startOf(b)) || a.id.localeCompare(b.id));
@@ -55,7 +57,7 @@ export default async function PortalHome() {
   const overview = <>
     <Greeting name={me?.name ?? ""} clientName={client?.name ?? ""} branded={hasPlans} />
     {me?.clientId && <LiveImplementationBalance clientId={me.clientId} />}
-    <TasksCallout tasks={tasks} />
+    <TasksCallout tasks={tasks} companies={client?.companies ?? []} />
     {implementation?.unavailable && <p role="alert" className="text-sm text-muted-foreground">El saldo de implementación no está disponible.</p>}
     {implementation && hasPlans && <ImplementationBalanceOverview plans={implementation.plans} />}
   </>;
@@ -238,24 +240,66 @@ export default async function PortalHome() {
 
 async function clientTasks(clientId: string) {
   const supabase = await createClient();
-  const { data } = await supabase.rpc("work_implementation_followup_status", { target_client: clientId });
-  return ((data ?? []) as FollowupItem[]).filter((item) => item.side === "client");
+  const [{ data }, placed] = await Promise.all([
+    supabase.rpc("work_implementation_followup_status", { target_client: clientId }),
+    supabase.rpc("work_commitment_companies", { target_client: clientId }),
+  ]);
+  return {
+    items: ((data ?? []) as FollowupItem[]).filter((item) => item.side === "client"),
+    placed: (placed.data ?? []) as CommitmentCompany[],
+  };
 }
 
-function TasksCallout({ tasks }: { tasks: FollowupItem[] }) {
+function TasksCallout({ tasks: { items: tasks, placed }, companies }: {
+  tasks: Awaited<ReturnType<typeof clientTasks>>;
+  companies: string[];
+}) {
   const todo = tasks.filter((item) => item.status === "pending" || item.status === "in_progress");
   const returned = todo.filter((item) => item.feedback).length;
   const reviewing = tasks.filter((item) => item.status === "in_review").length;
-  if (!todo.length && !reviewing) return null;
-  return <Link href="/work/portal/followup" className="flex flex-wrap items-center justify-between gap-3 border border-primary/40 bg-primary/5 p-4 transition-colors hover:border-primary sm:p-5">
-    <span>
-      <strong className="block text-base">{todo.length ? `Tienes ${todo.length} ${todo.length === 1 ? "tarea" : "tareas"} por hacer` : "Tus tareas están en revisión"}</strong>
-      <span className="text-sm text-muted-foreground">
-        {[returned && `${returned} ${returned === 1 ? "devuelta" : "devueltas"} con comentarios`, reviewing && `${reviewing} en revisión de O R-K`].filter(Boolean).join(" · ") || "Entrégalas desde Tareas cuando estén listas."}
-      </span>
+  if (!companies.length && !todo.length && !reviewing) return null;
+
+  const resolve = companyResolver(companies, placed);
+  const open: Record<string, number> = {};
+  for (const item of todo) {
+    const { company } = resolve(item);
+    open[company] = (open[company] ?? 0) + 1;
+  }
+  const buttons = [...companies, ...(open[generalCompany] ? [generalCompany] : [])];
+  const summary = <span>
+    <strong className="block text-base">{todo.length ? `Tienes ${todo.length} ${todo.length === 1 ? "tarea" : "tareas"} por hacer` : reviewing ? "Tus tareas están en revisión" : "No tienes tareas por hacer"}</strong>
+    <span className="text-sm text-muted-foreground">
+      {[returned && `${returned} ${returned === 1 ? "devuelta" : "devueltas"} con comentarios`, reviewing && `${reviewing} en revisión de O R-K`].filter(Boolean).join(" · ") || "Entrégalas desde Tareas cuando estén listas."}
     </span>
-    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary">Ver tareas <ArrowRight aria-hidden className="size-4" /></span>
-  </Link>;
+  </span>;
+  const seeAll = <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary">Ver tareas <ArrowRight aria-hidden className="size-4" /></span>;
+
+  if (!companies.length) {
+    return <Link href="/work/portal/followup" className="flex flex-wrap items-center justify-between gap-3 border border-primary/40 bg-primary/5 p-4 transition-colors hover:border-primary sm:p-5">
+      {summary}{seeAll}
+    </Link>;
+  }
+  return <section className="space-y-4 border border-primary/40 bg-primary/5 p-4 sm:p-5">
+    <Link href="/work/portal/followup" className="flex flex-wrap items-center justify-between gap-3">{summary}{seeAll}</Link>
+    <div>
+      <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+        <Building2 aria-hidden className="size-3.5" /> Tareas por empresa
+      </p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        {buttons.map((company) => {
+          const count = open[company] ?? 0;
+          return <Link key={company} href={`/work/portal/followup?empresa=${companySlug(company)}`}
+            className="group flex min-w-0 flex-col justify-between gap-2 border border-border bg-card p-3 transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground">
+            <span className="truncate text-sm font-semibold">{company}</span>
+            <span className="flex items-end justify-between gap-2">
+              <span className="font-display text-3xl leading-none tabular-nums">{count}</span>
+              <span className="text-xs text-muted-foreground group-hover:text-primary-foreground">por hacer</span>
+            </span>
+          </Link>;
+        })}
+      </div>
+    </div>
+  </section>;
 }
 
 function Greeting({ name, clientName, branded }: { name: string; clientName: string; branded: boolean }) {
