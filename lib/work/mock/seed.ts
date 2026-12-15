@@ -99,9 +99,10 @@ export const CLIENTS: Client[] = ([
       { id: "a-tp-1", category: "templates", name: "Grid marketplace (Figma).link", kind: "link", addedAt: ago(30), addedBy: "u-julian" },
     ],
   },
-] as Omit<Client, "legal" | "active">[]).map((c) => ({
+] as Omit<Client, "legal" | "active" | "companies">[]).map((c) => ({
   ...c,
   active: true,
+  companies: [],
   legal: { legalName: c.name, taxId: "", taxRegime: "", address: "", city: "", country: "Colombia", website: "", billingEmail: "" },
 }));
 

@@ -57,3 +57,19 @@ export async function removeCommitmentFile(fileId: string) {
   refreshFollowup();
   return null;
 }
+
+/** O R-K places a task in one of the client's companies; an empty company returns it to automatic. */
+export async function setCommitmentCompany(publicationId: string, side: FollowupSide, hash: string, company: string) {
+  const user = await getCurrentUser();
+  if (!user?.active || user.role === "client" || !followupSides.includes(side) || !uuid.test(publicationId) ||
+    !/^[a-f0-9]{32}$/i.test(hash) || company.length > 80) {
+    return "No se pudo cambiar la empresa.";
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("work_set_commitment_company", {
+    target_publication: publicationId, target_side: side, target_hash: hash, target_company: company,
+  });
+  if (error) return error.code === "22023" || error.code === "42501" ? error.message : "No se pudo cambiar la empresa.";
+  refreshFollowup();
+  return null;
+}

@@ -1,8 +1,10 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CheckCircle2, Circle, Clock3, Send } from "lucide-react";
 import { followupAgenda, followupSideLabels, followupSides, followupStatuses, followupStatusLabels, readCommitment, commitmentKey, type CommitmentFile, type FollowupItem } from "@/lib/work/implementation-followup";
 import { ReviewCommitmentButton } from "./review-button";
 import { CommitmentFiles } from "./commitment-files";
+import { CompanyPicker } from "./company-picker";
 
 const stageAppearance = {
   pending: { icon: Circle, className: "bg-[#E9E1D6] text-[#0B0710]" },
@@ -17,8 +19,13 @@ export const followupViews = [
   { key: "reunion", label: "Próxima reunión" },
 ] as const;
 
-export function FollowupBoard({ view, items, files = [], clientId, path, client, access, error, meetingHref }: {
+export function FollowupBoard({ view, items, files = [], clientId, path, client, access, error, meetingHref, company, companies, companyTabs, viewHref }: {
   view?: string;
+  /** The company the board is showing, for a group client. */
+  company?: string | null;
+  companies?: { names: string[]; of: Record<string, { company: string; manual: boolean }>; editable: boolean };
+  companyTabs?: ReactNode;
+  viewHref?: (key: string) => string;
   items: FollowupItem[];
   files?: CommitmentFile[];
   clientId?: string;
@@ -47,6 +54,10 @@ export function FollowupBoard({ view, items, files = [], clientId, path, client,
           </div>
           <p className="break-words text-sm font-semibold leading-relaxed first-letter:uppercase sm:text-base">{text}</p>
           <p className="break-words text-xs text-muted-foreground">{item.source_title}</p>
+          {companies && (companies.editable
+            ? <CompanyPicker key={companies.of[commitmentKey(item)]?.company} item={item} companies={companies.names}
+              company={companies.of[commitmentKey(item)]?.company ?? ""} manual={companies.of[commitmentKey(item)]?.manual ?? false} />
+            : <p className="text-xs text-muted-foreground">Empresa: {companies.of[commitmentKey(item)]?.company}</p>)}
           {item.feedback && <p className="whitespace-pre-wrap break-words border-l-2 border-primary bg-muted p-3 text-xs">
             <strong className="block">Observación de revisión</strong>{item.feedback}
           </p>}
@@ -60,17 +71,18 @@ export function FollowupBoard({ view, items, files = [], clientId, path, client,
 
   return <section className="space-y-6">
     {access !== "client" && <nav aria-label="Seguimiento" className="flex flex-wrap gap-x-5 gap-y-2 border-b border-border">
-      {followupViews.map((tab) => <Link key={tab.key} href={`${path}?vista=${tab.key}`}
+      {followupViews.map((tab) => <Link key={tab.key} href={viewHref ? viewHref(tab.key) : `${path}?vista=${tab.key}`}
         aria-current={tab.key === current.key ? "page" : undefined}
         className={`border-b-2 pb-2 text-sm ${tab.key === current.key ? "border-primary font-semibold text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
       >{tab.label}</Link>)}
     </nav>}
     <div>
       <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-        <span aria-hidden className="h-px w-5 bg-[#E3262F]" /> Seguimiento · {client}
+        <span aria-hidden className="h-px w-5 bg-[#E3262F]" /> Seguimiento · {client}{company && <> · {company}</>}
       </p>
       <h1 className="font-display text-4xl uppercase leading-none sm:text-6xl">{current.label}.</h1>
     </div>
+    {companyTabs}
 
     {error ? <p role="alert" className="text-sm text-destructive">No se pudieron consultar los compromisos.</p>
       : current.key === "reunion" ? <>

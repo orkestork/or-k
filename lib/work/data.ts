@@ -126,6 +126,7 @@ function toClient(r: Row): Client {
     active: r.active ?? true,
     assets: ((r.assets as Row[] | undefined) ?? []).map(toAsset),
     legal: { ...EMPTY_LEGAL, ...(r.legal ?? {}) },
+    companies: r.companies ?? [],
   };
 }
 
@@ -1525,6 +1526,7 @@ export type ClientInput = {
   accountManagerId: string | null;
   teamIds: string[];
   legal: Client["legal"];
+  companies: string[];
 };
 
 function clientRow(input: ClientInput) {
@@ -1537,6 +1539,7 @@ function clientRow(input: ClientInput) {
     account_manager_id: input.accountManagerId,
     team_ids: input.teamIds,
     legal: input.legal,
+    companies: input.companies,
   };
 }
 

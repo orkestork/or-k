@@ -381,6 +381,7 @@ function clientInput(fd: FormData): ClientInput {
       website: text(fd, "website"),
       billingEmail: text(fd, "billingEmail"),
     },
+    companies: [...new Set(text(fd, "companies").split(/[\n,]+/).map((c) => c.trim().slice(0, 80)).filter(Boolean))].slice(0, 20),
   };
 }
 

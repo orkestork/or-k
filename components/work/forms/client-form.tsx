@@ -9,6 +9,7 @@ import { Button } from "@/components/work/ui/button";
 import { Card, CardContent } from "@/components/work/ui/card";
 import { Input } from "@/components/work/ui/input";
 import { Label } from "@/components/work/ui/label";
+import { Textarea } from "@/components/work/ui/textarea";
 import { FormMessage, MemberPicker, SelectField, TextInput } from "./fields";
 import { ActionForm } from "@/components/work/forms/action-form";
 
@@ -81,6 +82,20 @@ export function ClientForm({
             <TextInput name="city" label="Ciudad" defaultValue={client?.legal.city} />
             <TextInput name="country" label="País" defaultValue={client?.legal.country ?? "Colombia"} />
             <TextInput name="website" label="Sitio web" defaultValue={client?.legal.website} placeholder="https://" />
+          </div>
+
+          <div className="grid gap-2">
+            <Label htmlFor="companies">Empresas del grupo</Label>
+            <Textarea
+              id="companies"
+              name="companies"
+              rows={3}
+              defaultValue={client?.companies.join("\n")}
+              placeholder={"Una por línea. Ej.:\nUniversal\nIncoldex"}
+            />
+            <p className="text-xs text-muted-foreground">
+              Si el cliente agrupa varias empresas, su portal divide las tareas por empresa.
+            </p>
           </div>
 
           <p className="mt-2 text-sm font-medium">Facturación y pagos</p>

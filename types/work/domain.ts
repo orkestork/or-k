@@ -229,6 +229,8 @@ export interface Client {
   active: boolean;
   assets: AssetItem[];
   legal: ClientLegal;
+  /** Companies of a group client (GEU: Universal, Incoldex, ...); its portal splits tasks by them. */
+  companies: string[];
 }
 
 export interface Project {

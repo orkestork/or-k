@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { CheckCircle2, CircleDot, Clock3, CornerDownLeft, Send } from "lucide-react";
 import {
   commitmentKey, readCommitment, sessionDate, sessionKindLabel, sessionTitle, type CommitmentFile, type FollowupItem,
@@ -27,8 +28,13 @@ function Badge({ item }: { item: FollowupItem }) {
 }
 
 /** The client portal's single task page: what the client has to do first, everything else after. */
-export function ClientTasks({ items, files, clientId, client, sessions }: {
+export function ClientTasks({ items, files, clientId, client, sessions, company, companyOf, companyTabs }: {
   items: FollowupItem[];
+  /** The company the page is showing, for a group client. */
+  company?: string | null;
+  /** Each task's company, for a group client. */
+  companyOf?: Record<string, string>;
+  companyTabs?: ReactNode;
   sessions: Record<string, TaskSession>;
   files: CommitmentFile[];
   clientId?: string;
@@ -52,7 +58,7 @@ export function ClientTasks({ items, files, clientId, client, sessions }: {
   return <section className="space-y-8">
     <div className="space-y-3">
       <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-        <span aria-hidden className="h-px w-5 bg-[#E3262F]" /> {client}
+        <span aria-hidden className="h-px w-5 bg-[#E3262F]" /> {client}{company && <> · {company}</>}
       </p>
       <h1 className="font-display text-4xl uppercase leading-none sm:text-6xl">Tus tareas.</h1>
       <p className="max-w-2xl text-sm text-muted-foreground">
@@ -69,7 +75,9 @@ export function ClientTasks({ items, files, clientId, client, sessions }: {
         </div>)}
     </dl>
 
-    {!items.length ? <p className="text-sm text-muted-foreground">Todavía no hay tareas. Aparecerán aquí después de cada reunión.</p> : <>
+    {companyTabs}
+
+    {!items.length ? <p className="text-sm text-muted-foreground">{company ? `No hay tareas de ${company}.` : "Todavía no hay tareas. Aparecerán aquí después de cada reunión."}</p> : <>
       <section className="space-y-3">
         <h2 className="font-display text-2xl uppercase">Por hacer</h2>
         {todo.length ? <div className="space-y-6">{todoGroups.map(({ id, session, rows }) => <div key={id} className="space-y-3">
@@ -79,7 +87,10 @@ export function ClientTasks({ items, files, clientId, client, sessions }: {
             const { owner, text } = readCommitment(item.item);
             return <li key={commitmentKey(item)} className={`min-w-0 space-y-3 border bg-card p-4 sm:p-5 ${returned(item) ? "border-[#E3262F]/60" : "border-border"}`}>
               <div className="flex items-start justify-between gap-3">
-                <p className="text-xs font-semibold text-primary">{owner || client}</p>
+                <div className="min-w-0 space-y-1">
+                  {companyOf && !company && <CompanyChip name={companyOf[commitmentKey(item)]} />}
+                  <p className="text-xs font-semibold text-primary">{owner || client}</p>
+                </div>
                 <Badge item={item} />
               </div>
               <p className="break-words text-sm font-semibold leading-relaxed first-letter:uppercase sm:text-base">{text}</p>
@@ -95,24 +106,25 @@ export function ClientTasks({ items, files, clientId, client, sessions }: {
       </section>
 
       {reviewing.length > 0 && <TaskList title="En revisión de O R-K" hint="Ya las entregaste. No tienes que hacer nada por ahora."
-        items={reviewing} client={client} filesOf={filesOf} clientId={clientId} sessions={sessions} />}
+        items={reviewing} client={client} companyOf={company ? undefined : companyOf} filesOf={filesOf} clientId={clientId} sessions={sessions} />}
 
       {others.length > 0 && <TaskList title="Lo que está haciendo O R-K" hint="Para que sepas en qué va el equipo. No requieren acción de tu parte."
-        items={others} client={client} filesOf={filesOf} sessions={sessions} />}
+        items={others} client={client} companyOf={company ? undefined : companyOf} filesOf={filesOf} sessions={sessions} />}
 
       {approved.length > 0 && <details className="group border-t border-border pt-4">
         <summary className="cursor-pointer list-none font-display text-2xl uppercase marker:hidden">
           Aprobadas <span className="text-muted-foreground">({approved.length})</span>
           <span className="ml-2 text-sm font-normal normal-case text-primary group-open:hidden">Ver</span>
         </summary>
-        <div className="mt-3"><TaskList items={approved} client={client} filesOf={filesOf} sessions={sessions} /></div>
+        <div className="mt-3"><TaskList items={approved} client={client} companyOf={company ? undefined : companyOf} filesOf={filesOf} sessions={sessions} /></div>
       </details>}
     </>}
   </section>;
 }
 
-function TaskList({ title, hint, items, client, filesOf, clientId, sessions }: {
+function TaskList({ title, hint, items, client, filesOf, clientId, sessions, companyOf }: {
   sessions: Record<string, TaskSession>;
+  companyOf?: Record<string, string>;
   title?: string;
   hint?: string;
   items: FollowupItem[];
@@ -133,6 +145,7 @@ function TaskList({ title, hint, items, client, filesOf, clientId, sessions }: {
         return <li key={commitmentKey(item)} className="space-y-2 p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
+              {companyOf && <CompanyChip name={companyOf[commitmentKey(item)]} />}
               <p className="text-xs font-semibold text-primary">{who(item, owner)}</p>
               <p className="break-words text-sm first-letter:uppercase">{text}</p>
               {sessions[item.publication_id] && <p className="mt-1 text-xs text-muted-foreground">
@@ -154,4 +167,9 @@ function SessionHeading({ session, fallback }: { session?: TaskSession; fallback
     <p className="text-sm font-semibold first-letter:uppercase">{sessionDate(session.held_on, { weekday: "long", day: "numeric", month: "long" })}</p>
     <p className="text-sm text-muted-foreground">{sessionKindLabel[session.kind]} · {sessionTitle(session.title)}</p>
   </div>;
+}
+
+function CompanyChip({ name }: { name?: string }) {
+  if (!name) return null;
+  return <span className="inline-block border border-border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{name}</span>;
 }

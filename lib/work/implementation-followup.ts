@@ -87,3 +87,46 @@ export const sessionTitle = (title: string) =>
   title.replace(/^(?:jornada|reuni[oó]n|sesi[oó]n)(?: de referencia)? del? \d{1,2} de [a-záéíóú]+(?: de \d{4})?\s*[·:\-–]\s*/i, "").trim() || title;
 
 export const sessionKindLabel = { meeting: "Reunión", work: "Jornada de trabajo" } as const;
+
+/* ------------------------------------------------- companies of a group --- */
+
+/** A company O R-K placed a task in by hand. */
+export type CommitmentCompany = { publication_id: string; side: FollowupSide; item_hash: string; company: string };
+
+/** Tasks that name no company (or several) belong to the group as a whole. */
+export const generalCompany = "General";
+
+const fold = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const mentions = (haystack: string, needle: string) =>
+  new RegExp(`(^|[^\\p{L}\\p{N}])${needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}\\p{N}])`, "u").test(haystack);
+
+/** The words that name each company: its full name, plus each long word no other company shares. */
+function companyAliases(companies: string[]) {
+  const words = companies.map((company) => fold(company).split(/\s+/).filter((word) => word.length >= 5));
+  return companies.map((company, index) => ({
+    company,
+    aliases: [fold(company), ...words[index].filter((word) => !words.some((other, at) => at !== index && other.includes(word)))],
+  }));
+}
+
+/** The company a task belongs to: the one O R-K chose, else the one its owner or text names, else General. */
+export function companyResolver(companies: string[], placed: CommitmentCompany[] = []) {
+  const chosen = new Map(placed.map((row) => [commitmentKey(row), row.company]));
+  const aliases = companyAliases(companies);
+  const named = (text: string) => {
+    const folded = fold(text);
+    // A full name wins over a single word of one ("Crece Campo" over "campo").
+    const full = aliases.filter(({ aliases }) => mentions(folded, aliases[0]));
+    const found = full.length ? full : aliases.filter(({ aliases }) => aliases.slice(1).some((alias) => mentions(folded, alias)));
+    return found.length === 1 ? found[0].company : null;
+  };
+  return (item: FollowupItem) => {
+    const manual = chosen.get(commitmentKey(item));
+    if (manual && companies.includes(manual)) return { company: manual, manual: true };
+    const { owner, text } = readCommitment(item.item);
+    return { company: (owner && named(owner)) || named(text) || generalCompany, manual: false };
+  };
+}
+
+/** The value of ?empresa= for a company. */
+export const companySlug = (company: string) => fold(company).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
