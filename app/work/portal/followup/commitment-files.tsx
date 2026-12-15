@@ -5,7 +5,7 @@ import { FileText, Paperclip, X } from "lucide-react";
 import { Button } from "@/components/work/ui/button";
 import { createClient } from "@/lib/work/supabase/client";
 import { commitmentFileTypes, commitmentFilesBucket, maxCommitmentFileBytes, maxCommitmentFiles, type CommitmentFile, type FollowupItem } from "@/lib/work/implementation-followup";
-import { attachCommitmentFile, removeCommitmentFile } from "./actions";
+import { attachCommitmentFile, removeCommitmentFile, reviewCommitment } from "./actions";
 
 const accept = Object.keys(commitmentFileTypes).map((ext) => "." + ext).join(",");
 
@@ -53,6 +53,10 @@ export function CommitmentFiles({ item, files, clientId, canUpload, canRemoveAny
         if (failure) { setProgress(null); setMessage(failure); return; }
       }
       setProgress(null);
+      // Leaving documents means the client has started: the task stays open until it presses Entregar.
+      if (item.status === "pending") {
+        await reviewCommitment(item.publication_id, item.side, item.item_hash, "pending", "in_progress").catch(() => null);
+      }
     });
   }
 
@@ -79,6 +83,9 @@ export function CommitmentFiles({ item, files, clientId, canUpload, canRemoveAny
       <Button type="button" variant="outline" size="sm" disabled={pending || files.length >= maxCommitmentFiles} onClick={() => input.current?.click()}>
         <Paperclip aria-hidden /> {pending ? "Subiendo…" : "Adjuntar documentos"}
       </Button>
+      <p className="text-xs text-muted-foreground">
+        Puedes subir documentos en distintos días. La tarea sigue abierta hasta que pulses <strong className="text-foreground">Entregar</strong>.
+      </p>
     </>}
     {progress && <p aria-live="polite" className="text-xs text-muted-foreground">{progress}</p>}
     {message && <p role="alert" className="text-xs text-destructive">{message}</p>}

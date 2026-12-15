@@ -11,6 +11,7 @@ export function ReviewCommitmentButton({ item, administrator }: { item: Followup
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const [returning, setReturning] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   function change(to: FollowupStatus, note = "") {
     setMessage(null);
@@ -34,7 +35,8 @@ export function ReviewCommitmentButton({ item, administrator }: { item: Followup
       {item.status === "pending" && <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => change("in_progress")}>
         <Play aria-hidden /> {administrator ? "Iniciar" : "Marcar en curso"}
       </Button>}
-      {(item.status === "pending" || item.status === "in_progress") && <Button type="button" size="sm" disabled={pending} onClick={() => change("in_review")} className={administrator ? undefined : "order-first"}>
+      {(item.status === "pending" || item.status === "in_progress") && <Button type="button" size="sm" disabled={pending}
+        onClick={() => administrator ? change("in_review") : setConfirming(true)} className={administrator ? undefined : "order-first"}>
         {administrator ? "Enviar a revisión" : "Entregar"} <ArrowUpRight aria-hidden />
       </Button>}
       {item.status === "in_review" && <>
@@ -43,6 +45,14 @@ export function ReviewCommitmentButton({ item, administrator }: { item: Followup
       </>}
       {item.status === "approved" && <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => change("in_progress")}>Reabrir</Button>}
     </div>
+    {confirming && <div role="group" aria-label="Confirmar entrega" className="space-y-2 border-l-2 border-primary bg-muted p-3 text-xs">
+      <p><strong className="block">¿Ya subiste todo?</strong>
+        Al entregar, la tarea pasa a revisión de O R-K y ya no podrás subir más documentos, salvo que te la devuelvan.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" disabled={pending} onClick={() => { setConfirming(false); change("in_review"); }}>Sí, entregar</Button>
+        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setConfirming(false)}>Todavía no</Button>
+      </div>
+    </div>}
     {returning && <form className="space-y-2" onSubmit={(event) => {
       event.preventDefault();
       change("in_progress", String(new FormData(event.currentTarget).get("feedback") ?? "").trim());
