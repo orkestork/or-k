@@ -64,8 +64,8 @@ export function followupAgenda(items: FollowupItem[], now = Date.now()) {
 
 export const commitmentFilesBucket = "work-commitment-files";
 export const maxCommitmentFiles = 50;
-/** Clients hand in whole folders on a task: up to 500 MB a file. */
-export const maxCommitmentFileBytes = 500 * 1024 * 1024;
+/** Clients hand in whole folders on a task: up to 50 MB a file, the storage plan's limit. */
+export const maxCommitmentFileBytes = 50 * 1024 * 1024;
 
 /** What a client may leave on a task: documents, images, compressed folders, videos and XML invoices. */
 export const commitmentFileTypes: Record<string, string> = {

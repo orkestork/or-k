@@ -31,7 +31,7 @@ export function CommitmentFiles({ item, files, clientId, canUpload, canRemoveAny
     if (files.length + chosen.length > maxCommitmentFiles || chosen.some((file) => file.size < 1 ||
       file.size > maxCommitmentFileBytes || file.name.length > 255 ||
       !commitmentFileTypes[file.name.split(".").pop()?.toLowerCase() ?? ""])) {
-      setMessage(`Puedes dejar hasta ${maxCommitmentFiles} documentos o imágenes de hasta 500 MB cada uno (PDF, Office, imágenes, ZIP/RAR/7z, XML, MP4/MOV, texto).`);
+      setMessage(`Puedes dejar hasta ${maxCommitmentFiles} documentos o imágenes de hasta 50 MB cada uno (PDF, Office, imágenes, ZIP/RAR/7z, XML, MP4/MOV, texto).`);
       return;
     }
     setMessage(null);
