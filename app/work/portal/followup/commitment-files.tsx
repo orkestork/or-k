@@ -4,11 +4,10 @@ import { useRef, useState, useTransition } from "react";
 import { FileText, Paperclip, X } from "lucide-react";
 import { Button } from "@/components/work/ui/button";
 import { createClient } from "@/lib/work/supabase/client";
-import { implementationFileTypes, maxImplementationFileBytes } from "@/lib/work/implementation";
-import { commitmentFilesBucket, maxCommitmentFiles, type CommitmentFile, type FollowupItem } from "@/lib/work/implementation-followup";
+import { commitmentFileTypes, commitmentFilesBucket, maxCommitmentFileBytes, maxCommitmentFiles, type CommitmentFile, type FollowupItem } from "@/lib/work/implementation-followup";
 import { attachCommitmentFile, removeCommitmentFile } from "./actions";
 
-const accept = Object.keys(implementationFileTypes).map((ext) => "." + ext).join(",");
+const accept = Object.keys(commitmentFileTypes).map((ext) => "." + ext).join(",");
 
 export function CommitmentFiles({ item, files, clientId, canUpload, canRemoveAny }: {
   item: FollowupItem;
@@ -20,6 +19,7 @@ export function CommitmentFiles({ item, files, clientId, canUpload, canRemoveAny
   const input = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
   const open = item.status === "pending" || item.status === "in_progress";
   const uploadable = canUpload && clientId && item.side === "client" && open;
   if (!files.length && !uploadable) return null;
@@ -29,22 +29,30 @@ export function CommitmentFiles({ item, files, clientId, canUpload, canRemoveAny
     if (input.current) input.current.value = "";
     if (!chosen.length || !clientId) return;
     if (files.length + chosen.length > maxCommitmentFiles || chosen.some((file) => file.size < 1 ||
-      file.size > maxImplementationFileBytes || file.name.length > 255 ||
-      !implementationFileTypes[file.name.split(".").pop()?.toLowerCase() ?? ""])) {
-      setMessage(`Puedes dejar hasta ${maxCommitmentFiles} documentos o imágenes de 10 MB cada uno (PDF, Word, Excel, PowerPoint, imágenes, texto).`);
+      file.size > maxCommitmentFileBytes || file.name.length > 255 ||
+      !commitmentFileTypes[file.name.split(".").pop()?.toLowerCase() ?? ""])) {
+      setMessage(`Puedes dejar hasta ${maxCommitmentFiles} documentos o imágenes de hasta 500 MB cada uno (PDF, Office, imágenes, ZIP/RAR/7z, XML, MP4/MOV, texto).`);
       return;
     }
     setMessage(null);
     startTransition(async () => {
       const bucket = createClient().storage.from(commitmentFilesBucket);
-      for (const source of chosen) {
+      for (const [index, source] of chosen.entries()) {
+        setProgress(`Subiendo ${index + 1} de ${chosen.length}: ${source.name}`);
         const path = `${clientId}/${item.publication_id}/${crypto.randomUUID()}`;
-        const contentType = implementationFileTypes[source.name.split(".").pop()!.toLowerCase()];
+        const contentType = commitmentFileTypes[source.name.split(".").pop()!.toLowerCase()];
         const { error } = await bucket.upload(path, source, { contentType });
-        if (error) { setMessage(`No se pudo subir “${source.name}”. Intenta de nuevo.`); return; }
+        if (error) {
+          setProgress(null);
+          setMessage(/maximum allowed size|too large|413/i.test(error.message)
+            ? `“${source.name}” supera el tamaño que admite el almacenamiento. Divídelo o comprímelo e intenta de nuevo.`
+            : `No se pudo subir “${source.name}”. Intenta de nuevo.`);
+          return;
+        }
         const failure = await attachCommitmentFile(item.publication_id, item.item_hash, path, source.name);
-        if (failure) { setMessage(failure); return; }
+        if (failure) { setProgress(null); setMessage(failure); return; }
       }
+      setProgress(null);
     });
   }
 
@@ -72,6 +80,7 @@ export function CommitmentFiles({ item, files, clientId, canUpload, canRemoveAny
         <Paperclip aria-hidden /> {pending ? "Subiendo…" : "Adjuntar documentos"}
       </Button>
     </>}
+    {progress && <p aria-live="polite" className="text-xs text-muted-foreground">{progress}</p>}
     {message && <p role="alert" className="text-xs text-destructive">{message}</p>}
   </div>;
 }

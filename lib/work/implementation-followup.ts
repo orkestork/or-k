@@ -63,7 +63,20 @@ export function followupAgenda(items: FollowupItem[], now = Date.now()) {
 }
 
 export const commitmentFilesBucket = "work-commitment-files";
-export const maxCommitmentFiles = 10;
+export const maxCommitmentFiles = 50;
+/** Clients hand in whole folders on a task: up to 500 MB a file. */
+export const maxCommitmentFileBytes = 500 * 1024 * 1024;
+
+/** What a client may leave on a task: documents, images, compressed folders, videos and XML invoices. */
+export const commitmentFileTypes: Record<string, string> = {
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", heic: "image/heic",
+  pdf: "application/pdf", txt: "text/plain", csv: "text/csv", doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ppt: "application/vnd.ms-powerpoint", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  zip: "application/zip", rar: "application/vnd.rar", "7z": "application/x-7z-compressed",
+  xml: "application/xml", mp4: "video/mp4", mov: "video/quicktime",
+};
 
 export type CommitmentFile = {
   id: string;
