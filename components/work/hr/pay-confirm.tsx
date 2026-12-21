@@ -24,7 +24,7 @@ export function PayConfirmButtons({
 }: {
   userId: string;
   period: string;
-  payments: { part: 1 | 2; label: string; amount: number }[];
+  payments: { part: number; label: string; amount: number }[];
   confirmed: PayConfirmation[];
   readOnly?: boolean;
 }) {
@@ -67,7 +67,7 @@ function Paid({ label, done, readOnly }: { label: string; done: PayConfirmation;
   );
 }
 
-function Confirm({ userId, period, payment }: { userId: string; period: string; payment: { part: 1 | 2; label: string; amount: number } }) {
+function Confirm({ userId, period, payment }: { userId: string; period: string; payment: { part: number; label: string; amount: number } }) {
   const { pending, run } = useRun();
   const [open, setOpen] = useState(false);
   const [paidOn, setPaidOn] = useState(today());
@@ -83,7 +83,7 @@ function Confirm({ userId, period, payment }: { userId: string; period: string; 
         <div>
           <p className="font-medium">¿Ya se pagó?</p>
           <p className="text-xs text-muted-foreground">
-            {payment.label} · neto {money(payment.amount)}
+            {payment.label} · {money(payment.amount)}
           </p>
         </div>
         <div className="grid gap-1.5">

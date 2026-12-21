@@ -915,11 +915,12 @@ export async function deleteRecurringCostAction(id: string) {
 }
 
 /** HR (or whoever edits finance) confirms a payroll payment was made, or undoes it. */
-export async function confirmPayAction(input: { userId: string; period: string; part: 1 | 2; amount: number; paidOn: string }) {
+export async function confirmPayAction(input: { userId: string; period: string; part: number; amount: number; paidOn: string }) {
   const me = await getMe();
   if (!isHr(me) && !editsFinance(me)) throw new Error("Solo Recursos humanos puede confirmar pagos de nómina");
   if (!/^\d{4}-\d{2}$/.test(input.period) || !/^\d{4}-\d{2}-\d{2}$/.test(input.paidOn)) throw new Error("Fecha inválida");
   if (!(input.amount >= 0)) throw new Error("Valor inválido");
+  if (!Number.isInteger(input.part) || input.part < 1 || input.part > 5) throw new Error("Pago inválido");
   await savePayConfirmation(input);
   revalidatePath("/work/hr", "layout");
   refreshFinance();

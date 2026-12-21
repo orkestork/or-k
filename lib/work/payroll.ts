@@ -67,6 +67,42 @@ export const payParts = (frequency: string | null | undefined): { part: 1 | 2; l
       ]
     : [{ part: 1, label: "Pago del mes" }];
 
+/** Benefits the payer confirms apart from the monthly payments, as parts of a pay confirmation. */
+export const BENEFIT_PART = { prima: 3, cesantias: 4, interests: 5 } as const;
+export const isSalaryPart = (part: number) => part === 1 || part === 2;
+
+export type YearBenefit = { part: 3 | 4 | 5; period: string; label: string; amount: number; due: string };
+
+/**
+ * The benefits of a calendar year for a regular employee (Colombia, estimate): both primas,
+ * the year's cesantías and their interest, prorated by the days worked (30-day months).
+ * Apprentices and contractors have none.
+ */
+export function yearBenefits(
+  p: Pick<HrProfile, "contractType" | "salary" | "transportAllowance" | "startDate" | "endDate">,
+  params: PayrollParams,
+  year: number,
+): YearBenefit[] {
+  const base = p.salary ?? 0;
+  if (!base || !p.startDate || !isEmployment(p.contractType) || p.contractType === "apprentice") return [];
+  const transport = (p.transportAllowance ?? base <= 2 * params.minimumWage) ? params.transportAllowance : 0;
+  const pay = base + transport;
+  const worked = (from: string, to: string) =>
+    days360(p.startDate! > from ? p.startDate! : from, p.endDate && p.endDate < to ? p.endDate : to);
+  const first = worked(`${year}-01-01`, `${year}-06-30`);
+  const second = worked(`${year}-07-01`, `${year}-12-31`);
+  const cesantias = (pay * (first + second)) / 360;
+  return [
+    { part: 3 as const, period: `${year}-06`, label: "Prima de junio", amount: Math.round((pay * first) / 360), due: `${year}-06-30` },
+    { part: 3 as const, period: `${year}-12`, label: "Prima de diciembre", amount: Math.round((pay * second) / 360), due: `${year}-12-20` },
+    { part: 4 as const, period: `${year}-12`, label: `Cesantías ${year}`, amount: Math.round(cesantias), due: `${year + 1}-02-14` },
+    {
+      part: 5 as const, period: `${year}-12`, label: `Intereses a cesantías ${year}`,
+      amount: Math.round((cesantias * 0.12 * (first + second)) / 360), due: `${year + 1}-01-31`,
+    },
+  ].filter((b) => b.amount > 0);
+}
+
 /** One fund's monthly contribution in the PILA form, unrounded. */
 export type PilaPart = { label: string; amount: number };
 

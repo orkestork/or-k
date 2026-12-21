@@ -2718,7 +2718,8 @@ export async function deleteExpense(id: string) {
 }
 
 /** HR's confirmation that a payroll payment was made: one per person, month and payment (1 or 2). */
-export type PayConfirmation = { id: string; userId: string; period: string; part: 1 | 2; amount: number; paidOn: string };
+/** A payment someone confirmed as made: part 1-2 the month's payments, 3-5 benefits (see BENEFIT_PART). */
+export type PayConfirmation = { id: string; userId: string; period: string; part: number; amount: number; paidOn: string };
 
 export async function getPayConfirmations(fromPeriod: string): Promise<PayConfirmation[]> {
   if (!supabaseConfigured) return [];

@@ -20,7 +20,7 @@ import {
   getPayConfirmations,
 } from "@/lib/work/data";
 import { editsFinance, seesFinance } from "@/lib/work/people";
-import { days360, monthlyCost, payParts, pilaAmount, type PilaPart } from "@/lib/work/payroll";
+import { days360, isSalaryPart, monthlyCost, payParts, pilaAmount, yearBenefits, type PilaPart } from "@/lib/work/payroll";
 import { PayConfirmButtons } from "@/components/work/hr/pay-confirm";
 import {
   APP_STATUS_LABEL,
@@ -60,10 +60,19 @@ const TABS = [
   { id: "summary", label: "Resumen" },
   { id: "expenses", label: "Gastos" },
   { id: "fixed", label: "Gastos fijos" },
+  { id: "payroll", label: "Nómina" },
   { id: "income", label: "Ingresos" },
   { id: "budget", label: "Presupuesto" },
   { id: "projects", label: "Rentabilidad" },
   { id: "apps", label: "Aplicaciones" },
+] as const;
+
+/** The benefit columns of the Nómina tab, for the year on screen. */
+const BENEFIT_COLUMNS = [
+  { key: "prima-1", part: 3, label: "Prima de junio", period: (y: number) => `${y}-06`, due: (y: number) => `${y}-06-30` },
+  { key: "prima-2", part: 3, label: "Prima de diciembre", period: (y: number) => `${y}-12`, due: (y: number) => `${y}-12-20` },
+  { key: "cesantias", part: 4, label: "Cesantías", period: (y: number) => `${y}-12`, due: (y: number) => `${y + 1}-02-14` },
+  { key: "interests", part: 5, label: "Intereses a cesantías", period: (y: number) => `${y}-12`, due: (y: number) => `${y + 1}-01-31` },
 ] as const;
 
 const short = (n: number) =>
@@ -169,7 +178,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           monthSs: pilaAmount(ss, days360(from, to)),
           // Share of the month's payments HR confirmed as paid.
           paidShare:
-            payConfirmations.filter((c) => c.userId === x.user.id && c.period === m).length / payParts(x.file.paymentFrequency).length,
+            payConfirmations.filter((c) => c.userId === x.user.id && c.period === m && isSalaryPart(c.part)).length / payParts(x.file.paymentFrequency).length,
           noBonus: joined && x.full !== x.fullNoBonus,
           partial: worked < days,
         };
@@ -185,6 +194,28 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   });
   const pilaMonths = [pilaFor(prevYm), pilaFor(ym)].filter((x) => x.amount || x.paid);
   const payroll = payrollRows.reduce((a, r) => a + r.cost, 0);
+  const pilaNow = pilaFor(ym);
+  /* What the payer confirmed for the month on screen: each payment, then the year's benefits. */
+  const salaryDue = payrollRows.flatMap((r) =>
+    payParts(r.file.paymentFrequency).map((p, _, all) => ({ userId: r.user.id, part: p.part, amount: Math.round(r.monthNet / all.length) })),
+  );
+  const isPaid = (userId: string, period: string, part: number) =>
+    payConfirmations.find((c) => c.userId === userId && c.period === period && c.part === part);
+  const netDue = salaryDue.reduce((a, x) => a + x.amount, 0);
+  const paidSalary = salaryDue.map((x) => isPaid(x.userId, ym, x.part)).filter(Boolean);
+  const netPaid = paidSalary.reduce((a, c) => a + c!.amount, 0);
+  const paidCount = paidSalary.length;
+  const dueCount = salaryDue.length;
+  // Cesantías and their interest are paid in January and February, so those months still show the year before.
+  const benefitYear = month <= 2 ? year - 1 : year;
+  const benefitRows = people
+    .map((x) => ({ user: x.user, benefits: yearBenefits(x.file, params, benefitYear) }))
+    .filter((x) => x.benefits.length);
+  const benefitsDue = benefitRows.reduce((a, x) => a + x.benefits.reduce((b, y) => b + y.amount, 0), 0);
+  const benefitsPaid = benefitRows.reduce(
+    (a, x) => a + x.benefits.reduce((b, y) => b + (isPaid(x.user.id, y.period, y.part)?.amount ?? 0), 0),
+    0,
+  );
   // Monthly run-rate: everyone hired, full month. From the current month on it also counts those starting
   // later; a past month only shows who had already joined by its end.
   const pastMonth = ym < today.slice(0, 7);
@@ -652,6 +683,25 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               )}
             </CardContent>
           </Card>
+          <p className="text-xs text-muted-foreground">
+            La nómina, la planilla de seguridad social y las prestaciones están en la pestaña{" "}
+            <Link href={href({ tab: "payroll" })} className="font-medium text-primary hover:underline">Nómina</Link>.
+          </p>
+        </div>
+      ) : null}
+
+      {tab === "payroll" ? (
+        <div className="flex flex-col gap-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <MetricCard label={`Nómina neta de ${monthLabel(ym, { month: "long" })}`} value={short(netDue)} hint="Lo que reciben las personas en sus pagos del mes" />
+            <MetricCard label="Ya pagado" value={short(netPaid)} hint={`${paidCount} de ${dueCount} pagos confirmados`} />
+            <MetricCard label="Falta pagar" value={short(Math.max(0, netDue - netPaid))} hint={netDue > netPaid ? "Confírmalo abajo cuando se pague" : "Todo confirmado"} />
+            <MetricCard
+              label="Planilla (PILA)"
+              value={short(pilaNow.paid?.amount ?? pilaNow.amount)}
+              hint={pilaNow.paid ? `Pagada el ${day(pilaNow.paid.spentOn)}` : pilaNow.amount ? "Falta pagar" : "Sin planilla este mes"}
+            />
+          </div>
           {pilaMonths.length ? (
             <Card className="gap-2 p-4 text-sm">
               <p className="font-medium">Planilla de seguridad social (PILA)</p>
@@ -706,7 +756,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                             {r.noBonus ? " · sin bono, empieza el mes siguiente" : ""}
                           </span>
                         ) : null}
-                        {r && ym >= today.slice(0, 7) ? (
+                        {r ? (
                           <span className="mt-1 block font-sans">
                             <PayConfirmButtons
                               userId={x.user.id}
@@ -726,6 +776,66 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               <p className="text-xs text-muted-foreground">Completa salario y contrato en las fichas de Recursos humanos para incluir la nómina.</p>
             )}
           </Card>
+          {benefitRows.length ? (
+            <Card className="gap-0 py-0">
+              <CardHeader className="border-b border-border py-3">
+                <CardTitle className="text-sm">
+                  Prima y cesantías de {benefitYear} · pagado {short(benefitsPaid)} de {short(benefitsDue)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="overflow-x-auto p-0">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-muted-foreground">
+                      <th className="px-4 py-2 font-medium">Persona</th>
+                      {BENEFIT_COLUMNS.map((c) => (
+                        <th key={c.key} className="px-3 py-2 text-right font-medium">
+                          {c.label}
+                          <span className="block font-normal">se paga {day(c.due(benefitYear))}</span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {benefitRows.map(({ user, benefits }) => (
+                      <tr key={user.id} className="align-top hover:bg-muted/40">
+                        <td className="px-4 py-2.5">
+                          <Link href={`/work/hr/${user.id}`} className="hover:text-primary">{user.name}</Link>
+                        </td>
+                        {BENEFIT_COLUMNS.map((c) => {
+                          const b = benefits.find((x) => x.part === c.part && x.period === c.period(benefitYear));
+                          return (
+                            <td key={c.key} className="px-3 py-2.5 text-right">
+                              {b ? (
+                                <>
+                                  <span className="block font-mono text-xs tabular-nums">{money(b.amount)}</span>
+                                  <span className="mt-1 block">
+                                    <PayConfirmButtons
+                                      userId={user.id}
+                                      period={b.period}
+                                      payments={[{ part: b.part, label: "Pagar", amount: b.amount }]}
+                                      confirmed={payConfirmations}
+                                      readOnly={readOnly}
+                                    />
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">—</span>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="border-t border-border px-4 py-2 text-xs text-muted-foreground">
+                  Estimado con el salario y el auxilio de transporte de cada ficha, proporcional a los días trabajados. Ya está incluido
+                  en el costo mensual de la nómina, así que confirmarlo no suma un gasto nuevo: solo deja registro de que se pagó.
+                </p>
+              </CardContent>
+            </Card>
+          ) : null}
         </div>
       ) : null}
 
