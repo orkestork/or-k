@@ -399,6 +399,25 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     ...payConfirmations
       .filter((c) => afterAnchor(c.paidOn))
       .map((c) => ({ id: `pay-${c.id}`, on: c.paidOn, label: `Nómina · ${userName(c.userId)} · ${payLabel(c.part)}`, amount: -c.amount })),
+    // A closed month's payroll counts as paid even if nobody confirmed it, as in the balance below:
+    // each unconfirmed payment leaves on the month's last day, for its net.
+    ...months12
+      .filter((m) => m < thisMonth)
+      .flatMap((m) => {
+        const [y, mo] = m.split("-").map(Number);
+        const last = new Date(y, mo, 0).toLocaleDateString("en-CA");
+        if (!afterAnchor(last)) return [];
+        return payrollFor(m).flatMap((r) =>
+          paymentsOf(r)
+            .filter((p) => !payConfirmations.some((c) => c.userId === r.user.id && c.period === m && c.part === p.part))
+            .map((p) => ({
+              id: `assumed-${m}-${r.user.id}-${p.part}`,
+              on: last,
+              label: `Nómina de ${monthLabel(m, { month: "long" })} · ${r.user.name} · ${p.label} (sin confirmar, se da por pagada)`,
+              amount: -p.amount,
+            })),
+        );
+      }),
   ].sort((a, b) => b.on.localeCompare(a.on) || a.amount - b.amount);
   const cashIn = cashMoves.filter((x) => x.amount > 0).reduce((a, x) => a + x.amount, 0);
   const cashOut = cashMoves.filter((x) => x.amount < 0).reduce((a, x) => a - x.amount, 0);
@@ -768,63 +787,92 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               </p>
             </Card>
           ) : null}
-          <Card className="gap-2 p-4 text-sm">
-            <p className="font-medium">
-              Nómina (desde Recursos humanos) · {short(payrollRunRate)} al mes
-              <span className="font-normal text-muted-foreground">
-                {" "}
-                (neto a las personas {short(active.reduce((a, x) => a + x.net, 0))} · aparte {short(active.reduce((a, x) => a + x.full - x.net, 0))})
-              </span>
-              <span className="font-normal text-muted-foreground"> · en {monthLabel(ym, { month: "long" })}: {short(payroll)}</span>
-            </p>
-            {active.length ? (
-              <ul className="grid gap-1.5 sm:grid-cols-2">
-                {active.map((x) => {
-                  const r = payrollRows.find((y) => y.user.id === x.user.id);
-                  return (
-                    <li key={x.user.id} className="flex justify-between gap-2">
-                      <Link href={`/work/hr/${x.user.id}`} className="truncate hover:text-primary">
-                        {x.user.name}
-                      </Link>
-                      <span className="text-right font-mono text-xs">
-                        {money(x.full)}
-                        <span className="block font-sans text-muted-foreground">
-                          neto {money(x.net)} · aparte {money(x.full - x.net)}
-                        </span>
-                        {x.file.bonus ? (
-                          <span className="block font-sans text-muted-foreground">
-                            {r?.noBonus
-                              ? `bono ${money(x.file.bonus)}: empieza el mes siguiente`
-                              : `incluye bono ${money(x.file.bonus)}${payParts(x.file.paymentFrequency).length > 1 ? ", completo en la 2ª quincena" : ""}`}
-                          </span>
-                        ) : null}
-                        {!r ? (
-                          <span className="block font-sans text-muted-foreground">ingresa {day(x.file.startDate!)}</span>
-                        ) : r.partial ? (
-                          <span className="block font-sans text-muted-foreground">
-                            este mes {money(r.cost)} ({r.days} días): neto {money(r.monthNet)}
-                            {r.noBonus ? " · sin bono, empieza el mes siguiente" : ""}
-                          </span>
-                        ) : null}
-                        {r ? (
-                          <span className="mt-1 block font-sans">
-                            <PayConfirmButtons
-                              userId={x.user.id}
-                              period={ym}
-                              payments={paymentsOf(r)}
-                              confirmed={payConfirmations}
-                              readOnly={readOnly}
-                            />
-                          </span>
-                        ) : null}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="text-xs text-muted-foreground">Completa salario y contrato en las fichas de Recursos humanos para incluir la nómina.</p>
-            )}
+          <Card className="gap-0 py-0">
+            <CardHeader className="border-b border-border py-3">
+              <CardTitle className="text-sm">
+                Pagos de {monthLabel(ym, { month: "long" })} · {short(payroll)}
+                <span className="font-normal text-muted-foreground">
+                  {" "}
+                  · al mes {short(payrollRunRate)}: neto a las personas {short(active.reduce((a, x) => a + x.net, 0))}, aparte{" "}
+                  {short(active.reduce((a, x) => a + x.full - x.net, 0))}
+                </span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="overflow-x-auto p-0">
+              {active.length ? (
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-muted-foreground">
+                      <th className="px-4 py-2 font-medium">Persona</th>
+                      <th className="px-3 py-2 text-right font-medium" title="Lo que le cuesta a la empresa en el mes">Costo empresa</th>
+                      <th className="px-3 py-2 text-right font-medium" title="Lo que recibe la persona en el mes">Neto al mes</th>
+                      <th className="px-3 py-2 text-right font-medium">Bono</th>
+                      <th className="px-3 py-2 text-right font-medium">1ª quincena</th>
+                      <th className="px-4 py-2 text-right font-medium">2ª quincena</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {active.map((x) => {
+                      const r = payrollRows.find((y) => y.user.id === x.user.id);
+                      const pays = r ? paymentsOf(r) : [];
+                      const biweekly = pays.length > 1;
+                      const cellFor = (i: number) => {
+                        const p = pays[i];
+                        if (!p) return <span className="text-xs text-muted-foreground">{i === 1 && r ? "—" : ""}</span>;
+                        return (
+                          <PayConfirmButtons
+                            userId={x.user.id}
+                            period={ym}
+                            payments={[{ part: p.part, label: biweekly ? "Pagar" : "Pago del mes", amount: p.amount }]}
+                            confirmed={payConfirmations}
+                            readOnly={readOnly}
+                          />
+                        );
+                      };
+                      return (
+                        <tr key={x.user.id} className="align-top hover:bg-muted/40">
+                          <td className="px-4 py-2.5">
+                            <Link href={`/work/hr/${x.user.id}`} className="font-medium hover:text-primary">
+                              {x.user.name}
+                            </Link>
+                            <span className="block text-xs text-muted-foreground">
+                              {!r
+                                ? `ingresa ${day(x.file.startDate!)}`
+                                : r.partial
+                                  ? `${r.days} días este mes · costo ${money(r.cost)}`
+                                  : biweekly
+                                    ? "Quincenal"
+                                    : "Mensual"}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums">{money(x.full)}</td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums">
+                            {money(r ? r.monthNet : x.net)}
+                            <span className="block font-sans text-xs text-muted-foreground">aparte {money(x.full - x.net)}</span>
+                          </td>
+                          <td className="px-3 py-2.5 text-right">
+                            {x.file.bonus ? (
+                              <>
+                                <span className="font-mono tabular-nums">{money(x.file.bonus)}</span>
+                                <span className="block text-xs text-muted-foreground">
+                                  {r?.noBonus ? "empieza el mes siguiente" : biweekly ? "va en la 2ª quincena" : "va en el pago del mes"}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">—</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-right">{cellFor(0)}</td>
+                          <td className="px-4 py-2.5 text-right">{cellFor(1)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="p-4 text-xs text-muted-foreground">Completa salario y contrato en las fichas de Recursos humanos para incluir la nómina.</p>
+              )}
+            </CardContent>
           </Card>
           {benefitRows.length ? (
             <Card className="gap-0 py-0">
@@ -1199,8 +1247,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                 </details>
               ) : null}
               <p className="text-xs text-muted-foreground">
-                Solo cuenta lo confirmado: un cliente que no se ha marcado como pagado, o una quincena sin confirmar en Nómina, no
-                cambia el dinero actual. Si algo no cuadra con el banco, actualiza el saldo y la cuenta vuelve a empezar desde ahí.
+                Solo cuenta lo confirmado: un cliente que no se ha marcado como pagado, o una quincena de este mes sin confirmar en
+                Nómina, no cambia el dinero actual; la nómina de los meses ya cerrados se da por pagada. A diferencia del saldo de
+                abajo, aquí no se restan la prima, las cesantías ni las vacaciones que se van acumulando: salen cuando se pagan. Si
+                algo no cuadra con el banco, actualiza el saldo y la cuenta vuelve a empezar desde ahí.
               </p>
             </CardContent>
           </Card>
