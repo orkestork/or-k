@@ -99,7 +99,7 @@ export const sessionDate = (day: string, options: Intl.DateTimeFormatOptions = {
 export const sessionTitle = (title: string) =>
   title.replace(/^(?:jornada|reuni[oó]n|sesi[oó]n)(?: de referencia)? del? \d{1,2} de [a-záéíóú]+(?: de \d{4})?\s*[·:\-–]\s*/i, "").trim() || title;
 
-export const sessionKindLabel = { meeting: "Reunión", work: "Jornada de trabajo" } as const;
+export const sessionKindLabel = { meeting: "Reunión", work: "Jornada de trabajo", plan: "Cronograma" } as const;
 
 /* ------------------------------------------------- companies of a group --- */
 

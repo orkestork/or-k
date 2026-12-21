@@ -5,7 +5,7 @@ import {
 } from "@/lib/work/implementation-followup";
 
 /** Where a task came from: the session's day and name. */
-export type TaskSession = { held_on: string; title: string; kind: "meeting" | "work" };
+export type TaskSession = { held_on: string; title: string; kind: "meeting" | "work" | "plan" };
 import { ReviewCommitmentButton } from "./review-button";
 import { CommitmentFiles } from "./commitment-files";
 

@@ -1,10 +1,11 @@
 import "server-only";
 import { createClient } from "@/lib/work/supabase/server";
 
-/** A meeting or work session O R-K published for a client, dated by the day it took place. */
+/** A meeting or work session O R-K published for a client, dated by the day it took place;
+ * a "plan" is a schedule week loaded ahead of time, whose tasks show but which is not history. */
 export type PortalSession = {
   id: string;
-  kind: "meeting" | "work";
+  kind: "meeting" | "work" | "plan";
   title: string;
   summary: string;
   reference_urls: string[];

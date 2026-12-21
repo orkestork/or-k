@@ -27,11 +27,13 @@ export default async function PortalImplementation() {
   const me = await getMe();
   if (!me?.active || me.role !== "client" || !me.clientId) redirect("/work/portal");
   const supabase = await createClient();
-  const [plan, { sessions, unavailable }, followup] = await Promise.all([
+  const [plan, { sessions: published, unavailable }, followup] = await Promise.all([
     getPortalImplementationPlans(me.clientId),
     getPortalSessions(me.clientId),
     supabase.rpc("work_implementation_followup_status", { target_client: me.clientId }),
   ]);
+  // Schedule weeks have not happened yet: their tasks live on the task page, not in the history.
+  const sessions = published.filter((session) => session.kind !== "plan");
   const tasks = (followup.data ?? []) as FollowupItem[];
   const sideLabel = { client: "Tu equipo", ork: "O R-K", joint: "Ambos" } as const;
 
