@@ -423,6 +423,34 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const cashOut = cashMoves.filter((x) => x.amount < 0).reduce((a, x) => a - x.amount, 0);
   const cashNow = (cashAnchor?.amount ?? 0) + cashIn - cashOut;
 
+  /**
+   * Money in the bank that is not free: what payroll has already counted as spent (the full monthly cost, with
+   * the prima, cesantías, vacations and contributions it sets aside) but has not left the bank yet. It is payroll
+   * counted in the balance below minus the payroll money that actually left (payments, PILA and benefits).
+   */
+  const payrollCounted = months12.filter((m) => m <= thisMonth).reduce((a, m) => a + balanceFor(m).payroll, 0);
+  const inWindow = (d: string | null | undefined) => !!d && d >= `${months12[0]}-01` && d <= today;
+  const payrollLeft =
+    payConfirmations.filter((c) => inWindow(c.paidOn) && c.period >= months12[0]).reduce((a, c) => a + c.amount, 0) +
+    months12
+      .filter((m) => m < thisMonth)
+      .reduce(
+        (a, m) =>
+          a +
+          payrollFor(m).reduce(
+            (b, r) =>
+              b +
+              paymentsOf(r)
+                .filter((p) => !payConfirmations.some((c) => c.userId === r.user.id && c.period === m && c.part === p.part))
+                .reduce((x, p) => x + p.amount, 0),
+            0,
+          ),
+        0,
+      ) +
+    pilaPaid.filter((e) => inWindow(e.spentOn)).reduce((a, e) => a + e.amount, 0);
+  const reserved = Math.max(0, Math.round(payrollCounted - payrollLeft));
+  const freeNow = cashNow - reserved;
+
   /* ------------------------------------------------- subscription apps --- */
   const appsNow = appsMonth(appData.apps, appData.plans, appData.subscribers, ym);
   const appsMrr = appsNow.reduce((a, x) => a + x.mrr, 0);
@@ -1191,18 +1219,22 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <MetricCard
                   label="Dinero actual"
+                  value={`${freeNow < 0 ? "−" : ""}${money(Math.round(Math.abs(freeNow)))}`}
+                  hint={
+                    reserved
+                      ? `Lo que queda libre después de guardar ${money(reserved)} para prima, cesantías, vacaciones y aportes`
+                      : "Lo que queda libre hoy"
+                  }
+                  tone={freeNow < 0 ? "warn" : "positive"}
+                />
+                <MetricCard
+                  label="En caja hoy"
                   value={`${cashNow < 0 ? "−" : ""}${money(Math.round(Math.abs(cashNow)))}`}
                   hint={
                     cashAnchor
-                      ? `Saldo del banco del ${day(cashAnchor.countedOn)} más lo que entró y menos lo que salió desde entonces`
+                      ? `Saldo del banco del ${day(cashAnchor.countedOn)} (${money(cashAnchor.amount)}${cashAnchor.note ? `, ${cashAnchor.note}` : ""}) más lo que entró y menos lo que salió`
                       : "Estimado desde cero: registra el saldo del banco para que sea exacto"
                   }
-                  tone={cashNow < 0 ? "warn" : "positive"}
-                />
-                <MetricCard
-                  label={cashAnchor ? `Saldo del banco · ${day(cashAnchor.countedOn)}` : "Saldo del banco"}
-                  value={cashAnchor ? money(cashAnchor.amount) : "Sin registrar"}
-                  hint={cashAnchor?.note || "Lo que mostraba el banco ese día"}
                 />
                 <MetricCard label="Entró desde entonces" value={money(Math.round(cashIn))} hint="Pagos de clientes confirmados como recibidos" />
                 <MetricCard
@@ -1248,9 +1280,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               ) : null}
               <p className="text-xs text-muted-foreground">
                 Solo cuenta lo confirmado: un cliente que no se ha marcado como pagado, o una quincena de este mes sin confirmar en
-                Nómina, no cambia el dinero actual; la nómina de los meses ya cerrados se da por pagada. A diferencia del saldo de
-                abajo, aquí no se restan la prima, las cesantías ni las vacaciones que se van acumulando: salen cuando se pagan. Si
-                algo no cuadra con el banco, actualiza el saldo y la cuenta vuelve a empezar desde ahí.
+                Nómina, no cambia el dinero actual; la nómina de los meses ya cerrados se da por pagada. Lo guardado para prima,
+                cesantías, vacaciones y aportes sigue en caja hasta que se paga, pero no cuenta como dinero libre. Si algo no cuadra
+                con el banco, actualiza el saldo y la cuenta vuelve a empezar desde ahí.
               </p>
             </CardContent>
           </Card>
@@ -1425,7 +1457,7 @@ function CashBalance({
                 <th className="px-3 py-2 text-right font-medium">Gastos generales</th>
                 <th className="px-3 py-2 text-right font-medium">Ganancia</th>
                 <th className="px-3 py-2 text-right font-medium" title="Lo que quedó de los meses anteriores">Viene de antes</th>
-                <th className="px-3 py-2 text-right font-medium" title="Lo que venía más la ganancia del mes">Saldo al final</th>
+                <th className="px-3 py-2 text-right font-medium" title="Lo que venía más la ganancia del mes. Ya resta lo que se guarda para prima, cesantías y vacaciones">Saldo al final (con prestaciones)</th>
               </tr>
             </thead>
             <tbody>
