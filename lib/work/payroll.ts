@@ -69,7 +69,20 @@ export const payParts = (frequency: string | null | undefined): { part: 1 | 2; l
 
 /** Benefits the payer confirms apart from the monthly payments, as parts of a pay confirmation. */
 export const BENEFIT_PART = { prima: 3, cesantias: 4, interests: 5 } as const;
-export const isSalaryPart = (part: number) => part === 1 || part === 2;
+/** The monthly bonus, confirmed apart from the payment it goes with. */
+export const BONUS_PART = 6;
+/** The month's own payments: the fortnights (or the month's payment) and the bonus. */
+export const isSalaryPart = (part: number) => part === 1 || part === 2 || part === BONUS_PART;
+
+/** Takes the bonus out of the month's last payment, as a payment of its own that is confirmed apart. */
+export function splitBonus<T extends { part: number; label: string; amount: number }>(payments: T[], bonus: number) {
+  if (!(bonus > 0) || !payments.length) return payments.map((p) => ({ part: p.part, label: p.label, amount: p.amount }));
+  const last = payments.length - 1;
+  return [
+    ...payments.map((p, i) => ({ part: p.part, label: p.label, amount: i === last ? p.amount - bonus : p.amount })),
+    { part: BONUS_PART, label: "Bono", amount: bonus },
+  ];
+}
 
 export type YearBenefit = { part: 3 | 4 | 5; period: string; label: string; amount: number; due: string };
 

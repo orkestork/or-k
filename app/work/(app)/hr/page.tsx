@@ -14,7 +14,7 @@ import { PersonAvatar } from "@/components/work/shared/people";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/work/ui/card";
 import { PendingRequests } from "@/components/work/hr/pending-requests";
 import { CONTRACT_LABEL, money } from "@/components/work/hr/labels";
-import { monthlyCost, payDetails, payParts } from "@/lib/work/payroll";
+import { monthlyCost, payDetails, payParts, splitBonus } from "@/lib/work/payroll";
 import { Wallet } from "lucide-react";
 
 export const metadata: Metadata = { title: "Recursos humanos · O R-K WORK" };
@@ -247,10 +247,13 @@ export default async function HrPage() {
                             <PayConfirmButtons
                               userId={u.id}
                               period={period}
-                              payments={payParts(f.paymentFrequency).map((p, i) => ({
-                                ...p,
-                                amount: d.payments[i]?.net ?? Math.round(d.monthlyNet / payParts(f.paymentFrequency).length),
-                              }))}
+                              payments={splitBonus(
+                                payParts(f.paymentFrequency).map((p, i) => ({
+                                  ...p,
+                                  amount: d.payments[i]?.net ?? Math.round(d.monthlyNet / payParts(f.paymentFrequency).length),
+                                })),
+                                d.payments.length ? (f.bonus ?? 0) : 0,
+                              )}
                               confirmed={confirmations}
                               readOnly={!isHr(me)}
                             />

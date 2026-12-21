@@ -21,7 +21,7 @@ import {
   getPayConfirmations,
 } from "@/lib/work/data";
 import { editsFinance, seesFinance } from "@/lib/work/people";
-import { days360, isSalaryPart, monthlyCost, payDetails, payParts, pilaAmount, yearBenefits, type PilaPart } from "@/lib/work/payroll";
+import { BONUS_PART, days360, isSalaryPart, monthlyCost, payDetails, payParts, splitBonus, pilaAmount, yearBenefits, type PilaPart } from "@/lib/work/payroll";
 import { PayConfirmButtons } from "@/components/work/hr/pay-confirm";
 import {
   APP_STATUS_LABEL,
@@ -180,8 +180,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           // The PILA form counts days on a 30-day month.
           monthSs: pilaAmount(ss, days360(from, to)),
           // Share of the month's payments HR confirmed as paid.
+          // Share of the month's payments (the fortnights and the bonus) confirmed as paid.
           paidShare:
-            payConfirmations.filter((c) => c.userId === x.user.id && c.period === m && isSalaryPart(c.part)).length / payParts(x.file.paymentFrequency).length,
+            payConfirmations.filter((c) => c.userId === x.user.id && c.period === m && isSalaryPart(c.part)).length /
+            (payParts(x.file.paymentFrequency).length + (x.file.bonus && !joined && worked === days ? 1 : 0)),
           noBonus: joined && x.full !== x.fullNoBonus,
           partial: worked < days,
         };
@@ -204,7 +206,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const paymentsOf = (r: (typeof payrollRows)[number]) => {
     const parts = payParts(r.file.paymentFrequency);
     const nets = r.partial || r.noBonus ? null : payDetails(r.file, params, { today, vacationDays: 0 })?.payments;
-    return parts.map((p, i) => ({ ...p, amount: nets?.[i]?.net ?? Math.round(r.monthNet / parts.length) }));
+    const pays = parts.map((p, i) => ({ ...p, amount: nets?.[i]?.net ?? Math.round(r.monthNet / parts.length) }));
+    // The bonus is its own payment, confirmed apart; a month someone joins has none, one they leave keeps it prorated.
+    return nets ? splitBonus(pays, r.file.bonus ?? 0) : pays;
   };
   const pilaNow = pilaFor(ym);
   /* What the payer confirmed for the month on screen: each payment, then the year's benefits. */
@@ -383,7 +387,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const afterAnchor = (d: string | null | undefined) => !!d && (!cashAnchor || d > cashAnchor.countedOn) && d <= today;
   const userName = (id: string) => users.find((u) => u.id === id)?.name ?? "Persona";
   const payLabel = (part: number) =>
-    part === 1 ? "1ª quincena o pago del mes" : part === 2 ? "2ª quincena" : part === 3 ? "prima" : part === 4 ? "cesantías" : "intereses a cesantías";
+    part === 1 ? "1ª quincena o pago del mes" : part === 2 ? "2ª quincena" : part === 3 ? "prima" : part === 4 ? "cesantías" : part === 5 ? "intereses a cesantías" : "bono";
   const cashMoves = [
     ...income
       .filter((i) => i.status === "paid" && afterAnchor(i.paidOn ?? i.issuedOn))
@@ -842,7 +846,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                   <tbody className="divide-y divide-border">
                     {active.map((x) => {
                       const r = payrollRows.find((y) => y.user.id === x.user.id);
-                      const pays = r ? paymentsOf(r) : [];
+                      const all = r ? paymentsOf(r) : [];
+                      const pays = all.filter((p) => p.part !== BONUS_PART);
+                      const bonusPay = all.find((p) => p.part === BONUS_PART);
                       const biweekly = pays.length > 1;
                       const cellFor = (i: number) => {
                         const p = pays[i];
@@ -879,11 +885,24 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                             <span className="block font-sans text-xs text-muted-foreground">aparte {money(x.full - x.net)}</span>
                           </td>
                           <td className="px-3 py-2.5 text-right">
-                            {x.file.bonus ? (
+                            {bonusPay ? (
+                              <>
+                                <PayConfirmButtons
+                                  userId={x.user.id}
+                                  period={ym}
+                                  payments={[{ part: bonusPay.part, label: "Pagar", amount: bonusPay.amount }]}
+                                  confirmed={payConfirmations}
+                                  readOnly={readOnly}
+                                />
+                                <span className="mt-1 block text-xs text-muted-foreground">
+                                  {biweekly ? "con la 2ª quincena" : "con el pago del mes"}
+                                </span>
+                              </>
+                            ) : x.file.bonus ? (
                               <>
                                 <span className="font-mono tabular-nums">{money(x.file.bonus)}</span>
                                 <span className="block text-xs text-muted-foreground">
-                                  {r?.noBonus ? "empieza el mes siguiente" : biweekly ? "va en la 2ª quincena" : "va en el pago del mes"}
+                                  {r?.noBonus ? "empieza el mes siguiente" : r?.partial ? "incluido, proporcional a los días" : ""}
                                 </span>
                               </>
                             ) : (

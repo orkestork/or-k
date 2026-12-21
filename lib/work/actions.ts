@@ -922,7 +922,7 @@ export async function confirmPayAction(input: { userId: string; period: string; 
   if (!isHr(me) && !editsFinance(me)) throw new Error("Solo Recursos humanos puede confirmar pagos de nómina");
   if (!/^\d{4}-\d{2}$/.test(input.period) || !/^\d{4}-\d{2}-\d{2}$/.test(input.paidOn)) throw new Error("Fecha inválida");
   if (!(input.amount >= 0)) throw new Error("Valor inválido");
-  if (!Number.isInteger(input.part) || input.part < 1 || input.part > 5) throw new Error("Pago inválido");
+  if (!Number.isInteger(input.part) || input.part < 1 || input.part > 6) throw new Error("Pago inválido");
   await savePayConfirmation(input);
   revalidatePath("/work/hr", "layout");
   refreshFinance();
