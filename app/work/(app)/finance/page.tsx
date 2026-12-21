@@ -1216,31 +1216,20 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               </CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-4 p-4">
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="grid max-w-md gap-3">
                 <MetricCard
                   label="Dinero actual"
                   value={`${freeNow < 0 ? "−" : ""}${money(Math.round(Math.abs(freeNow)))}`}
-                  hint={
+                  hint={`${
                     reserved
-                      ? `Lo que queda libre después de guardar ${money(reserved)} para prima, cesantías, vacaciones y aportes`
-                      : "Lo que queda libre hoy"
-                  }
-                  tone={freeNow < 0 ? "warn" : "positive"}
-                />
-                <MetricCard
-                  label="En caja hoy"
-                  value={`${cashNow < 0 ? "−" : ""}${money(Math.round(Math.abs(cashNow)))}`}
-                  hint={
+                      ? `Lo que queda libre después de guardar ${money(reserved)} para prima, cesantías, vacaciones y aportes.`
+                      : "Lo que queda libre hoy."
+                  } ${
                     cashAnchor
-                      ? `Saldo del banco del ${day(cashAnchor.countedOn)} (${money(cashAnchor.amount)}${cashAnchor.note ? `, ${cashAnchor.note}` : ""}) más lo que entró y menos lo que salió`
-                      : "Estimado desde cero: registra el saldo del banco para que sea exacto"
-                  }
-                />
-                <MetricCard label="Entró desde entonces" value={money(Math.round(cashIn))} hint="Pagos de clientes confirmados como recibidos" />
-                <MetricCard
-                  label="Salió desde entonces"
-                  value={money(Math.round(cashOut))}
-                  hint="Gastos registrados y pagos de nómina, planilla y prestaciones confirmados"
+                      ? `Parte del saldo del banco del ${day(cashAnchor.countedOn)}.`
+                      : "Estimado desde cero: registra el saldo del banco para que sea exacto."
+                  }`}
+                  tone={freeNow < 0 ? "warn" : "positive"}
                 />
               </div>
               {cashMoves.length ? (
