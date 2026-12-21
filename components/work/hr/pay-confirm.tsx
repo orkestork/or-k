@@ -36,7 +36,7 @@ export function PayConfirmButtons({
           <Paid key={p.part} label={p.label} done={done} readOnly={readOnly} />
         ) : readOnly ? (
           <span key={p.part} className="text-xs text-tone-warn">
-            {p.label}: falta pagar
+            {p.label} {money(p.amount)}: falta pagar
           </span>
         ) : (
           <Confirm key={p.part} userId={userId} period={period} payment={p} />
@@ -50,7 +50,7 @@ function Paid({ label, done, readOnly }: { label: string; done: PayConfirmation;
   const { pending, run } = useRun();
   return (
     <span className="inline-flex items-center gap-1 text-xs text-tone-positive">
-      <Check className="size-3.5" /> {label} pagado {day(done.paidOn)}
+      <Check className="size-3.5" /> {label} {money(done.amount)} pagado {day(done.paidOn)}
       {readOnly ? null : (
         <Button
           size="sm"
@@ -76,7 +76,7 @@ function Confirm({ userId, period, payment }: { userId: string; period: string; 
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={pending}>
-          <Check className="size-3.5" /> {payment.label}
+          <Check className="size-3.5" /> {payment.label} · {money(payment.amount)}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="flex w-64 flex-col gap-3 p-3 text-sm">

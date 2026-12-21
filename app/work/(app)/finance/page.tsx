@@ -17,10 +17,11 @@ import {
   getRequests,
   getTimeEntries,
   getUsers,
+  getCashCounts,
   getPayConfirmations,
 } from "@/lib/work/data";
 import { editsFinance, seesFinance } from "@/lib/work/people";
-import { days360, isSalaryPart, monthlyCost, payParts, pilaAmount, yearBenefits, type PilaPart } from "@/lib/work/payroll";
+import { days360, isSalaryPart, monthlyCost, payDetails, payParts, pilaAmount, yearBenefits, type PilaPart } from "@/lib/work/payroll";
 import { PayConfirmButtons } from "@/components/work/hr/pay-confirm";
 import {
   APP_STATUS_LABEL,
@@ -49,6 +50,8 @@ import {
   ExpenseDialog,
   IncomeDialog,
   PilaPaidButton,
+  CashCountButton,
+  DeleteCashCount,
   MarkPaidButton,
   RecurringDialog,
 } from "@/components/work/finance/forms";
@@ -115,7 +118,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       getTimeEntries(),
       getApps(),
     ]);
-  const payConfirmations = await getPayConfirmations(months12[0]);
+  const [payConfirmations, cashCounts] = await Promise.all([getPayConfirmations(months12[0]), getCashCounts()]);
 
   // The social-security form (PILA) is recorded as a payroll expense only to track that it was paid:
   // its cost is already in payroll, so it stays out of every expense total.
@@ -194,10 +197,19 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   });
   const pilaMonths = [pilaFor(prevYm), pilaFor(ym)].filter((x) => x.amount || x.paid);
   const payroll = payrollRows.reduce((a, r) => a + r.cost, 0);
+  /**
+   * Each payment of a person in the month, as HR pays it: the bonus goes whole in the month's last payment.
+   * A month someone joins or leaves splits the prorated net evenly instead.
+   */
+  const paymentsOf = (r: (typeof payrollRows)[number]) => {
+    const parts = payParts(r.file.paymentFrequency);
+    const nets = r.partial || r.noBonus ? null : payDetails(r.file, params, { today, vacationDays: 0 })?.payments;
+    return parts.map((p, i) => ({ ...p, amount: nets?.[i]?.net ?? Math.round(r.monthNet / parts.length) }));
+  };
   const pilaNow = pilaFor(ym);
   /* What the payer confirmed for the month on screen: each payment, then the year's benefits. */
   const salaryDue = payrollRows.flatMap((r) =>
-    payParts(r.file.paymentFrequency).map((p, _, all) => ({ userId: r.user.id, part: p.part, amount: Math.round(r.monthNet / all.length) })),
+    paymentsOf(r).map((p) => ({ userId: r.user.id, part: p.part, amount: p.amount })),
   );
   const isPaid = (userId: string, period: string, part: number) =>
     payConfirmations.find((c) => c.userId === userId && c.period === period && c.part === part);
@@ -360,6 +372,37 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       .filter((x) => x < m)
       .map(balanceFor)
       .reduce((a, r) => a + r.paid + r.apps - (r.payroll + r.fixed + r.appsCost + r.other + r.budgeted), 0);
+
+  /* ------------------------------------------------------ money today --- */
+  /**
+   * Money in the bank today: the latest balance finance read from the bank, plus the client payments
+   * confirmed after that day, minus the expenses and the payroll and benefit payments confirmed after it.
+   * With no bank balance yet it adds up everything loaded, from zero.
+   */
+  const cashAnchor = cashCounts.find((c) => c.countedOn <= today) ?? null;
+  const afterAnchor = (d: string | null | undefined) => !!d && (!cashAnchor || d > cashAnchor.countedOn) && d <= today;
+  const userName = (id: string) => users.find((u) => u.id === id)?.name ?? "Persona";
+  const payLabel = (part: number) =>
+    part === 1 ? "1ª quincena o pago del mes" : part === 2 ? "2ª quincena" : part === 3 ? "prima" : part === 4 ? "cesantías" : "intereses a cesantías";
+  const cashMoves = [
+    ...income
+      .filter((i) => i.status === "paid" && afterAnchor(i.paidOn ?? i.issuedOn))
+      .map((i) => ({
+        id: `in-${i.id}`,
+        on: (i.paidOn ?? i.issuedOn)!,
+        label: `${clients.find((c) => c.id === i.clientId)?.name ?? "Ingreso"} · ${i.description}`,
+        amount: i.amount,
+      })),
+    ...allExpenses
+      .filter((e) => e.paid !== false && afterAnchor(e.spentOn))
+      .map((e) => ({ id: `ex-${e.id}`, on: e.spentOn, label: [e.vendor, e.description].filter(Boolean).join(" · ") || "Gasto", amount: -e.amount })),
+    ...payConfirmations
+      .filter((c) => afterAnchor(c.paidOn))
+      .map((c) => ({ id: `pay-${c.id}`, on: c.paidOn, label: `Nómina · ${userName(c.userId)} · ${payLabel(c.part)}`, amount: -c.amount })),
+  ].sort((a, b) => b.on.localeCompare(a.on) || a.amount - b.amount);
+  const cashIn = cashMoves.filter((x) => x.amount > 0).reduce((a, x) => a + x.amount, 0);
+  const cashOut = cashMoves.filter((x) => x.amount < 0).reduce((a, x) => a - x.amount, 0);
+  const cashNow = (cashAnchor?.amount ?? 0) + cashIn - cashOut;
 
   /* ------------------------------------------------- subscription apps --- */
   const appsNow = appsMonth(appData.apps, appData.plans, appData.subscribers, ym);
@@ -748,6 +791,13 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                         <span className="block font-sans text-muted-foreground">
                           neto {money(x.net)} · aparte {money(x.full - x.net)}
                         </span>
+                        {x.file.bonus ? (
+                          <span className="block font-sans text-muted-foreground">
+                            {r?.noBonus
+                              ? `bono ${money(x.file.bonus)}: empieza el mes siguiente`
+                              : `incluye bono ${money(x.file.bonus)}${payParts(x.file.paymentFrequency).length > 1 ? ", completo en la 2ª quincena" : ""}`}
+                          </span>
+                        ) : null}
                         {!r ? (
                           <span className="block font-sans text-muted-foreground">ingresa {day(x.file.startDate!)}</span>
                         ) : r.partial ? (
@@ -761,7 +811,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                             <PayConfirmButtons
                               userId={x.user.id}
                               period={ym}
-                              payments={payParts(x.file.paymentFrequency).map((p, _, all) => ({ ...p, amount: Math.round(r.monthNet / all.length) }))}
+                              payments={paymentsOf(r)}
                               confirmed={payConfirmations}
                               readOnly={readOnly}
                             />
@@ -1077,6 +1127,83 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
 
       {tab === "projects" ? (
         <div className="flex flex-col gap-4">
+          <Card className="gap-0 py-0">
+            <CardHeader className="border-b border-border py-3">
+              <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span>
+                  Dinero actual{" "}
+                  <span className="font-normal text-muted-foreground">
+                    · hoy, {new Date(`${today}T12:00:00`).toLocaleDateString("es", { day: "numeric", month: "long" })}
+                  </span>
+                </span>
+                {readOnly ? null : <CashCountButton label={cashAnchor ? "Actualizar saldo" : "Registrar saldo del banco"} />}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4 p-4">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <MetricCard
+                  label="Dinero actual"
+                  value={`${cashNow < 0 ? "−" : ""}${money(Math.round(Math.abs(cashNow)))}`}
+                  hint={
+                    cashAnchor
+                      ? `Saldo del banco del ${day(cashAnchor.countedOn)} más lo que entró y menos lo que salió desde entonces`
+                      : "Estimado desde cero: registra el saldo del banco para que sea exacto"
+                  }
+                  tone={cashNow < 0 ? "warn" : "positive"}
+                />
+                <MetricCard
+                  label={cashAnchor ? `Saldo del banco · ${day(cashAnchor.countedOn)}` : "Saldo del banco"}
+                  value={cashAnchor ? money(cashAnchor.amount) : "Sin registrar"}
+                  hint={cashAnchor?.note || "Lo que mostraba el banco ese día"}
+                />
+                <MetricCard label="Entró desde entonces" value={money(Math.round(cashIn))} hint="Pagos de clientes confirmados como recibidos" />
+                <MetricCard
+                  label="Salió desde entonces"
+                  value={money(Math.round(cashOut))}
+                  hint="Gastos registrados y pagos de nómina, planilla y prestaciones confirmados"
+                />
+              </div>
+              {cashMoves.length ? (
+                <details className="group">
+                  <summary className="cursor-pointer list-none text-xs font-medium text-primary marker:hidden">
+                    <span className="group-open:hidden">Ver los {cashMoves.length} movimientos</span>
+                    <span className="hidden group-open:inline">Ocultar movimientos</span>
+                  </summary>
+                  <ul className="mt-2 divide-y divide-border rounded-md border border-border text-sm">
+                    {cashMoves.map((x) => (
+                      <li key={x.id} className="flex items-center gap-3 px-3 py-1.5">
+                        <span className="w-16 shrink-0 text-xs text-muted-foreground">{day(x.on)}</span>
+                        <span className="min-w-0 flex-1 truncate">{x.label}</span>
+                        <span className={cn("font-mono tabular-nums", x.amount < 0 ? "text-tone-warn" : "text-tone-positive")}>
+                          {x.amount < 0 ? "−" : "+"}
+                          {money(Math.abs(x.amount))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+              {cashCounts.length > 1 && !readOnly ? (
+                <details className="text-xs">
+                  <summary className="cursor-pointer text-muted-foreground">Saldos registrados</summary>
+                  <ul className="mt-2 divide-y divide-border rounded-md border border-border">
+                    {cashCounts.map((c) => (
+                      <li key={c.id} className="flex items-center gap-3 px-3 py-1">
+                        <span className="w-16 shrink-0 text-muted-foreground">{day(c.countedOn)}</span>
+                        <span className="min-w-0 flex-1 truncate">{c.note}</span>
+                        <span className="font-mono tabular-nums">{money(c.amount)}</span>
+                        <DeleteCashCount id={c.id} />
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+              <p className="text-xs text-muted-foreground">
+                Solo cuenta lo confirmado: un cliente que no se ha marcado como pagado, o una quincena sin confirmar en Nómina, no
+                cambia el dinero actual. Si algo no cuadra con el banco, actualiza el saldo y la cuenta vuelve a empezar desde ahí.
+              </p>
+            </CardContent>
+          </Card>
           <CashBalance
             month={balance}
             previous={balanceFor(prevYm)}

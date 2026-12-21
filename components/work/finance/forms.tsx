@@ -11,6 +11,8 @@ import {
   deleteRecurringCostAction,
   saveBudgetAction,
   saveExpenseAction,
+  saveCashCountAction,
+  deleteCashCountAction,
   saveIncomeAction,
   saveRecurringCostAction,
 } from "@/lib/work/actions";
@@ -568,6 +570,67 @@ export function PilaPaidButton({ period, amount, paid }: { period: string; amoun
         </Button>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/* ------------------------------------------------------- bank balance --- */
+
+/** Records what the bank shows today (or on a past day), so "Dinero actual" starts from real money. */
+export function CashCountButton({ label = "Actualizar saldo" }: { label?: string }) {
+  const { pending, run } = useRun();
+  const [open, setOpen] = useState(false);
+  const [countedOn, setCountedOn] = useState(today());
+  const [value, setValue] = useState(0);
+  const [note, setNote] = useState("");
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={pending}>
+          <Pencil className="size-3.5" /> {label}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="flex w-72 flex-col gap-3 p-3 text-sm">
+        <div>
+          <p className="font-medium">¿Cuánto hay en el banco?</p>
+          <p className="text-xs text-muted-foreground">Suma las cuentas de la empresa, tal como las muestra el banco al cierre del día.</p>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="cash-value">Saldo</Label>
+          <MoneyInput id="cash-value" value={value} onChange={setValue} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="cash-date">Fecha</Label>
+          <Input id="cash-date" type="date" value={countedOn} max={today()} onChange={(e) => setCountedOn(e.target.value)} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="cash-note">Nota (opcional)</Label>
+          <Input id="cash-note" value={note} maxLength={200} placeholder="Bancolombia + Nequi" onChange={(e) => setNote(e.target.value)} />
+        </div>
+        <Button
+          size="sm"
+          disabled={pending || !countedOn}
+          onClick={() => run(() => saveCashCountAction({ countedOn, amount: value, note }), "Saldo guardado", () => setOpen(false))}
+        >
+          Guardar saldo
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export function DeleteCashCount({ id }: { id: string }) {
+  const { pending, run } = useRun();
+  return (
+    <Button
+      size="icon"
+      variant="ghost"
+      className="size-7"
+      disabled={pending}
+      aria-label="Eliminar este saldo"
+      onClick={() => run(() => deleteCashCountAction(id), "Saldo eliminado")}
+    >
+      <Trash2 className="size-3.5" />
+    </Button>
   );
 }
 

@@ -2756,6 +2756,41 @@ export async function deletePayConfirmation(id: string) {
   check(await supabase.from("hr_pay_confirmations").delete().eq("id", id));
 }
 
+/** The money in the bank on a day, as finance read it from the bank. */
+export type CashCount = { id: string; countedOn: string; amount: number; note: string };
+
+export async function getCashCounts(): Promise<CashCount[]> {
+  if (!supabaseConfigured) return [];
+  const supabase = await sb();
+  const { data, error } = await supabase
+    .from("fin_cash_counts")
+    .select("*")
+    .order("counted_on", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(24);
+  // Until the table exists (migration not applied yet), there is no bank balance.
+  if (error) return [];
+  return (data ?? []).map((r) => ({ id: r.id, countedOn: r.counted_on, amount: num(r.amount), note: r.note ?? "" }));
+}
+
+export async function saveCashCount(input: Omit<CashCount, "id">) {
+  if (!supabaseConfigured) throw new Error("Requiere Supabase");
+  const me = await requireMe();
+  const supabase = await sb();
+  check(
+    await supabase
+      .from("fin_cash_counts")
+      .insert({ counted_on: input.countedOn, amount: input.amount, note: input.note.trim(), created_by: me.id }),
+  );
+}
+
+export async function deleteCashCount(id: string) {
+  if (!supabaseConfigured) throw new Error("Requiere Supabase");
+  await requireMe();
+  const supabase = await sb();
+  check(await supabase.from("fin_cash_counts").delete().eq("id", id));
+}
+
 export async function getIncome(from: string, to: string): Promise<FinIncome[]> {
   if (!supabaseConfigured) return [];
   const supabase = await sb();

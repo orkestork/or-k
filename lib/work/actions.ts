@@ -100,6 +100,8 @@ import {
   type ProjectInput,
   deletePayConfirmation,
   savePayConfirmation,
+  saveCashCount,
+  deleteCashCount,
 } from "@/lib/work/data";
 import { adminConfigured, createAdminClient } from "@/lib/work/supabase/admin";
 import type { PayrollParams } from "@/lib/work/payroll";
@@ -931,6 +933,22 @@ export async function undoPayAction(id: string) {
   if (!isHr(me) && !editsFinance(me)) throw new Error("Solo Recursos humanos puede confirmar pagos de nómina");
   await deletePayConfirmation(id);
   revalidatePath("/work/hr", "layout");
+  refreshFinance();
+}
+
+export async function saveCashCountAction(input: { countedOn: string; amount: number; note: string }) {
+  await requireFinance();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.countedOn)) throw new Error("Fecha inválida");
+  if (input.countedOn > new Date().toLocaleDateString("en-CA")) throw new Error("La fecha no puede ser futura");
+  if (!Number.isFinite(input.amount)) throw new Error("Escribe el saldo");
+  if (input.note.length > 200) throw new Error("La nota es muy larga");
+  await saveCashCount(input);
+  refreshFinance();
+}
+
+export async function deleteCashCountAction(id: string) {
+  await requireFinance();
+  await deleteCashCount(id);
   refreshFinance();
 }
 
