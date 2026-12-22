@@ -179,6 +179,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           monthNet: Math.round((net * worked) / days),
           // The PILA form counts days on a 30-day month.
           monthSs: pilaAmount(ss, days360(from, to)),
+          /** The same form, by fund, as the operator rounds each one. */
+          ssFunds: ss.map((f) => ({ label: f.label, amount: pilaAmount([f], days360(from, to)) })),
           // Share of the month's payments HR confirmed as paid.
           // Share of the month's payments (the fortnights and the bonus) confirmed as paid.
           paidShare:
@@ -188,13 +190,14 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           partial: worked < days,
         };
       })
-      .filter(Boolean) as ((typeof people)[number] & { days: number; cost: number; monthNet: number; monthSs: number; paidShare: number; noBonus: boolean; partial: boolean })[];
+      .filter(Boolean) as ((typeof people)[number] & { days: number; cost: number; monthNet: number; monthSs: number; ssFunds: { label: string; amount: number }[]; paidShare: number; noBonus: boolean; partial: boolean })[];
   };
   const payrollRows = payrollFor(ym);
   /** Social-security form of a month: amount due and, once confirmed, the payment. */
   const pilaFor = (m: string) => ({
     m,
     amount: payrollFor(m).reduce((a, r) => a + r.monthSs, 0),
+    people: payrollFor(m).filter((r) => r.monthSs > 0),
     paid: pilaPaid.find((e) => e.description === pilaDescription(m)) ?? null,
   });
   const pilaMonths = [pilaFor(prevYm), pilaFor(ym)].filter((x) => x.amount || x.paid);
@@ -209,6 +212,12 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     const pays = parts.map((p, i) => ({ ...p, amount: nets?.[i]?.net ?? Math.round(r.monthNet / parts.length) }));
     // The bonus is its own payment, confirmed apart; a month someone joins has none, one they leave keeps it prorated.
     return nets ? splitBonus(pays, r.file.bonus ?? 0) : pays;
+  };
+  /** What makes up each fortnight (salary, transport allowance, deductions), without the bonus, which is paid apart. */
+  const linesOf = (r: (typeof payrollRows)[number]) => {
+    if (r.partial || r.noBonus) return null;
+    const payments = payDetails(r.file, params, { today, vacationDays: 0 })?.payments ?? [];
+    return payments.map((p) => p.lines.filter((l) => !/^Bono/.test(l.label)));
   };
   const pilaNow = pilaFor(ym);
   /* What the payer confirmed for the month on screen: each payment, then the year's benefits. */
@@ -810,12 +819,15 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                     )}
                     <span className="font-mono tabular-nums">{money(x.paid?.amount ?? x.amount)}</span>
                     {readOnly ? null : <PilaPaidButton period={x.m} amount={x.amount} paid={x.paid} />}
+                    {x.people.length ? <PilaBreakdown people={x.people} /> : null}
                   </li>
                 ))}
               </ul>
               <p className="text-xs text-muted-foreground">
-                Salud, pensión, ARL, caja de compensación e ICBF/SENA de la nómina: lo que pone la empresa más lo que se descuenta a cada
-                persona. Ya está incluida en la nómina, así que confirmarla no suma un gasto nuevo: solo deja registro de que se pagó.
+                Seguridad social de quienes tienen contrato laboral (los contratistas pagan la suya). Salud: 4% que se le descuenta a la
+                persona (la empresa está exonerada del 8,5%). Pensión: 12% la empresa + 4% descontado a la persona. ARL y caja de
+                compensación (4%): las paga la empresa. Ya está incluida en la nómina, así que confirmarla no suma un gasto nuevo: solo deja
+                registro de que se pagó.
               </p>
             </Card>
           ) : null}
@@ -853,14 +865,27 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                       const cellFor = (i: number) => {
                         const p = pays[i];
                         if (!p) return <span className="text-xs text-muted-foreground">{i === 1 && r ? "—" : ""}</span>;
+                        const lines = r ? linesOf(r)?.[i] : null;
+                        const deductions = lines?.filter((l) => l.amount < 0).reduce((a, l) => a + l.amount, 0) ?? 0;
                         return (
-                          <PayConfirmButtons
-                            userId={x.user.id}
-                            period={ym}
-                            payments={[{ part: p.part, label: biweekly ? "Pagar" : "Pago del mes", amount: p.amount }]}
-                            confirmed={payConfirmations}
-                            readOnly={readOnly}
-                          />
+                          <>
+                            <PayConfirmButtons
+                              userId={x.user.id}
+                              period={ym}
+                              payments={[{ part: p.part, label: biweekly ? "Pagar" : "Pago del mes", amount: p.amount }]}
+                              confirmed={payConfirmations}
+                              readOnly={readOnly}
+                            />
+                            {lines?.length ? (
+                              <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+                                {lines
+                                  .filter((l) => l.amount > 0)
+                                  .map((l) => `${l.label === "Auxilio de transporte" ? "transporte" : l.label.toLowerCase()} ${money(l.amount)}`)
+                                  .join(" + ")}
+                                {deductions ? ` − salud y pensión ${money(-deductions)}` : ""}
+                              </span>
+                            ) : null}
+                          </>
                         );
                       };
                       return (
@@ -1652,5 +1677,55 @@ function ProfitTable({ title, rows, empty }: { title: string; rows: ProfitRow[];
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** Who and which fund a month's PILA form pays, one row per person. */
+function PilaBreakdown({ people }: { people: { user: { id: string; name: string }; days: number; ssFunds: { label: string; amount: number }[]; monthSs: number }[] }) {
+  const labels = [...new Set(people.flatMap((p) => p.ssFunds.map((f) => f.label)))];
+  const total = (l: string) => people.reduce((a, p) => a + (p.ssFunds.find((f) => f.label === l)?.amount ?? 0), 0);
+  return (
+    <div className="mt-1 w-full overflow-x-auto">
+      <table className="w-full text-xs">
+        <thead className="text-muted-foreground">
+          <tr>
+            <th className="py-1 pr-3 text-left font-normal">Persona</th>
+            {labels.map((l) => (
+              <th key={l} className="py-1 pr-3 text-right font-normal">
+                {l}
+              </th>
+            ))}
+            <th className="py-1 text-right font-normal">Total</th>
+          </tr>
+        </thead>
+        <tbody className="font-mono tabular-nums">
+          {people.map((p) => (
+            <tr key={p.user.id} className="border-t border-border">
+              <td className="py-1 pr-3 font-sans">
+                {p.user.name}
+                {p.days < 28 ? <span className="text-muted-foreground"> · {p.days} días</span> : null}
+              </td>
+              {labels.map((l) => (
+                <td key={l} className="py-1 pr-3 text-right">
+                  {money(p.ssFunds.find((f) => f.label === l)?.amount ?? 0)}
+                </td>
+              ))}
+              <td className="py-1 text-right">{money(p.monthSs)}</td>
+            </tr>
+          ))}
+          {people.length > 1 ? (
+            <tr className="border-t border-border font-medium">
+              <td className="py-1 pr-3 font-sans">Total</td>
+              {labels.map((l) => (
+                <td key={l} className="py-1 pr-3 text-right">
+                  {money(total(l))}
+                </td>
+              ))}
+              <td className="py-1 text-right">{money(people.reduce((a, p) => a + p.monthSs, 0))}</td>
+            </tr>
+          ) : null}
+        </tbody>
+      </table>
+    </div>
   );
 }
