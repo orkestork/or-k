@@ -196,9 +196,13 @@ export function addRoom(room) { ROOMS.push(room); return room; }
 function roomAt(x, z) { for (const r of ROOMS) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return r; return null; }
 
 // ---------- unified ground query ----------
-export function groundAt(x, z) {
+// a themed world (worlds.js) replaces the ground and the walls while the hero is inside it
+export const ARENA = { on: false, ground: null, push: null, look: 0, lift: 0, minPitch: -0.3 };
+export function groundAt(x, z, y) {
+  if (ARENA.on && x > 300) return ARENA.ground(x, z, y);
   if (x > 300) { const r = roomAt(x, z); return r ? r.y : null; }
   if (!(Math.hypot(x, z) < HALL.R - 0.3 || inPlaza(x, z))) return null;   // pavilion floor + arrival plaza
+  if (y !== undefined && PLATFORMS.length) { let best = -1; for (const p of PLATFORMS) if (p.y <= y + 0.5 && p.y > best && (p.x - x) ** 2 + (p.z - z) ** 2 < p.r * p.r) best = p.y; if (best > 0) return best; }
   if (Math.hypot(x, z) < 6.3) return 0.3;                                    // lobby plinth
   for (const isl of ISLANDS) if (Math.hypot(x - isl.c.x, z - isl.c.z) < isl.R * 0.74) return 0.1;   // stand stages
   return 0.02;
@@ -219,10 +223,13 @@ export function islandAt(x, z) {
 
 // ---------- obstacles: circles and rotated boxes ----------
 export const OBST = [];
-export function addObstacle(x, z, r) { OBST.push({ x, z, r }); }
+export const PLATFORMS = [];      // temporary floors in the air: { x, z, r, y } (play.js)
+// h (optional): height of the piece, so the walking camera knows it cannot sit behind it
+export function addObstacle(x, z, r, h) { OBST.push({ x, z, r, h }); }
 // rotated rectangle: half sizes hx (local X) and hz (local Z), rot = the object's rotation.y
 export function addBox(x, z, hx, hz, rot = 0) { OBST.push({ x, z, hx, hz, rot, c: Math.cos(rot), s: Math.sin(rot), r: Math.hypot(hx, hz) }); }
 export function pushOut(p, radius = 0.3) {
+  if (ARENA.on && p.x > 300) { ARENA.push(p, radius); return; }
   if (p.x < 300) {                                                        // the pavilion wall, with the doorway to the plaza
     const dc = Math.hypot(p.x, p.z), da = angTo(Math.atan2(p.z, p.x), HALL.entrance);
     const inner = HALL.R - 1.2 - radius, outer = HALL.R + 1.2 + radius;

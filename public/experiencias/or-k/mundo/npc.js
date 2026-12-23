@@ -362,7 +362,8 @@ export function person(type, show = [], o = {}) {
 }
 function animateGltf(n, dt, t) {
   const m = n.m; let key = 'idle', ts = 1;
-  if (n.talkT > 0) key = (n.role === 'nino' && m.A.cheer) ? 'cheer' : (m.A.talk ? 'talk' : 'idle');
+  if (n.cheer > 0 && m.A.cheer) { key = 'cheer'; n.cheer -= dt; ts = 1.2; }
+  else if (n.talkT > 0) key = (n.role === 'nino' && m.A.cheer) ? 'cheer' : (m.A.talk ? 'talk' : 'idle');
   else if (n.behavior === 'sit') key = n.chair && m.A.sitChair ? 'sitChair' : m.A.sit ? 'sit' : 'idle';
   else if (n.move > 0.15) {
     const run = n.speed > 1.9;

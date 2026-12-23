@@ -1,14 +1,15 @@
 // Touch controls for phones/tablets: left joystick, right-side drag to look, action buttons.
 import * as THREE from 'three';
+import { ARENA } from './terrain.js';
 import { P, TOUCH, attack, jump, toggleMount, skillPress, skillRelease } from './player.js';
 
-export const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+export const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window || new URLSearchParams(location.search).has('touch');
 let H = { interact: () => {}, potion: () => {} };
 export function touchHooks(h) { Object.assign(H, h); }
 
 export function buildTouch() {
   if (!isTouch) return;
-  TOUCH.on = true;
+  TOUCH.on = true; document.body.classList.add('touch');
   const ui = document.createElement('div'); ui.id = 'touchUI';
   ui.innerHTML = `<div id="joy"><div id="knob"></div></div>
     <div id="tbtns">
@@ -22,7 +23,7 @@ export function buildTouch() {
   addEventListener('touchstart', (e) => {
     if (!P.active) return;
     for (const t of e.changedTouches) {
-      if (t.target.closest && t.target.closest('#tbtns, #hud, #shop, .label')) continue;
+      if (t.target.closest && t.target.closest('#tbtns, #hud, #shop, .label, #worldHud button, #worldHud input, #worldHud a, #chat')) continue;
       if (t.clientX < innerWidth * 0.45 && joyId === null) {
         joyId = t.identifier; joyC = { x: t.clientX, y: t.clientY };
         joy.style.left = (t.clientX - 60) + 'px'; joy.style.top = (t.clientY - 60) + 'px'; joy.classList.add('on');
@@ -40,7 +41,7 @@ export function buildTouch() {
         const mx = t.clientX - last.x, my = t.clientY - last.y; last = { x: t.clientX, y: t.clientY };
         P.yaw -= mx * 0.006;
         if (P.mode === 'ride') P.flyPitch = THREE.MathUtils.clamp(P.flyPitch - my * 0.005, -0.9, 0.9);
-        else P.pitch = THREE.MathUtils.clamp(P.pitch + my * 0.005, -0.3, 1.25);
+        else P.pitch = THREE.MathUtils.clamp(P.pitch + my * 0.005, ARENA.on ? ARENA.minPitch : -0.3, 1.25);
       }
     }
     e.preventDefault();

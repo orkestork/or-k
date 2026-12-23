@@ -3,6 +3,7 @@
 // feet → shoes, legs → trousers, torso → jacket with an open collar, shirt and tie, plus a belt. Each person
 // then only needs a tiny palette texture (16 roles × 32 px of soft vertical shading), so outfits are cheap.
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const ROLE = { skin: 0, hair: 1, eyes: 2, jacket: 3, shirt: 4, pants: 5, shoes: 6, tie: 7, forearm: 8, belt: 9 };
 const NR = 16, PH = 32;
@@ -27,13 +28,33 @@ function palette(o) {
 
 // soft rim light so the little people read against the floor (shared program for everyone)
 function clothMaterial(map) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.72, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.82, metalness: 0 });
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    sh.vertexShader = 'attribute vec4 cut; varying vec4 vCut;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = cut;');
+    sh.fragmentShader = 'varying vec4 vCut;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      float lapel = 0.0, role = floor(vMapUv.x * 16.0), bare = 1.0 - step(0.5, role), shod = step(5.5, role) * (1.0 - step(6.5, role));
+      #define SWATCH(n) texture2D(map, vec2((n + 0.5) / 16.0, vMapUv.y)).rgb
+      #define ABOVE(v, at) smoothstep(at - fwidth(v) * 0.7 - 0.0005, at + fwidth(v) * 0.7 + 0.0005, v)
+      #define HEM(v, at, wide) (ABOVE(v, at) * (1.0 - smoothstep(at, at + wide, v)))
+      // where one garment ends and the next begins is decided per pixel, so hems are clean lines
+      if (vCut.w > 3.5) { float k = ABOVE(vCut.x, 0.5); diffuseColor.rgb = mix(SWATCH(5.0), SWATCH(6.0), k) * (1.0 - 0.3 * HEM(1.0 - vCut.x, 0.5, 0.14)); shod = k; }
+      else if (vCut.w > 2.5) { float a = ABOVE(vCut.x, 0.5), b = ABOVE(vCut.y, 0.5); diffuseColor.rgb = mix(mix(SWATCH(3.0), SWATCH(8.0), a), SWATCH(0.0), b); bare = b; diffuseColor.rgb *= 1.0 - 0.25 * HEM(1.0 - vCut.y, 0.5, 0.12) * (1.0 - b); }
+      else if (vCut.w > 1.5) { float a = ABOVE(vCut.y, 0.25), b = ABOVE(vCut.y, 0.31); diffuseColor.rgb = mix(mix(SWATCH(5.0), SWATCH(9.0), a), SWATCH(3.0), b) * (1.0 - 0.28 * HEM(vCut.y, 0.31, 0.03)); }
+      if (vCut.w > 1.5 && vCut.w < 2.5) {                                            // an open collar with shirt, tie and lapels, crisp at any distance
+        float dx = abs(vCut.x), h = vCut.y, e = fwidth(dx) + 0.002, f = smoothstep(0.56, 0.6, vCut.z), open = max(0.0, h - 0.47) * 0.42;
+        float shirt = f * (1.0 - smoothstep(open - e, open + e, dx)) * step(0.47, h), knot = smoothstep(0.86, 0.82, h) * 0.012 + 0.02 + (0.8 - h) * 0.03, tie = shirt * (1.0 - smoothstep(knot - e, knot + e, dx));
+        lapel = f * smoothstep(open - e, open + e, dx) * (1.0 - smoothstep(open + 0.045 - e, open + 0.045 + e, dx)) * step(0.5, h);
+        vec3 cs = texture2D(map, vec2(4.5 / 16.0, vMapUv.y)).rgb, ct = texture2D(map, vec2(7.5 / 16.0, vMapUv.y)).rgb;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.72, lapel); diffuseColor.rgb = mix(mix(diffuseColor.rgb, cs, shirt), ct, tie);
+        float seam = f * (1.0 - smoothstep(0.003, 0.003 + e, dx)) * step(h, 0.47); diffuseColor.rgb *= 1.0 - seam * 0.5;
+      }`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      float skin = bare, shoe = shod, eye = step(2.0 / 16.0, vMapUv.x) * (1.0 - step(3.0 / 16.0, vMapUv.x));
+      roughnessFactor = mix(roughnessFactor, 0.5, skin); roughnessFactor = mix(roughnessFactor, 0.32, shoe); roughnessFactor = mix(roughnessFactor, 0.08, eye);`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { float w = dot(normalize(normal), normalize(vViewPosition)); totalEmissiveRadiance += diffuseColor.rgb * vec3(0.32, 0.1, 0.06) * skin * (1.0 - w * w) * 0.5; }      // light passing through skin
       float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 3.0);
       totalEmissiveRadiance += vec3(0.75, 0.8, 1.0) * rim * 0.16;`);
   };
-  m.customProgramCacheKey = () => 'orkcloth';
+  m.customProgramCacheKey = () => 'orkcloth4';
   return m;
 }
 
@@ -42,41 +63,35 @@ const cellOf = (u, v) => [Math.min(7, Math.floor(u * 8)), Math.min(3, Math.floor
 function remap(mesh, type) {
   const key = type + '|' + mesh.name;
   if (geoCache.has(key)) return geoCache.get(key);
-  // one role per triangle (un-indexed), so colours never smear across a face
+  // un-indexed, so every triangle knows its garment; `cut` carries what the material needs to draw the hems
   const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
   const uv = g.attributes.uv, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
   const bones = mesh.skeleton.bones.map(b => b.name);
   g.computeBoundingBox(); const bb = g.boundingBox, H = bb.max.y - bb.min.y, W = bb.max.x - bb.min.x, xc = (bb.max.x + bb.min.x) / 2, D = bb.max.z - bb.min.z;
+  const cut = new THREE.BufferAttribute(new Float32Array(pos.count * 4), 4); g.setAttribute('cut', cut);
   const isHead = /Head/.test(mesh.name), isBody = /Body/.test(mesh.name), isArm = /Arm/.test(mesh.name), isLeg = /Leg/.test(mesh.name);
   const skinCells = new Set(['0,0', ...(type === 'Mage' ? ['7,2'] : [])]);
   for (let f = 0; f < uv.count; f += 3) {
-    const bw = {}, cells = {}; let x = 0, y = 0, z = 0;
+    const bw = {}, cells = {};
     for (let i = f; i < f + 3; i++) {
       for (let k = 0; k < 4; k++) { const b = bones[si.getComponent(i, k)] ?? ''; bw[b] = (bw[b] ?? 0) + sw.getComponent(i, k); }
       const [cx, cy] = cellOf(uv.getX(i), uv.getY(i)), c = cx + ',' + cy; cells[c] = (cells[c] ?? 0) + 1;
-      x += pos.getX(i) / 3; y += pos.getY(i) / 3; z += pos.getZ(i) / 3;
     }
     const bone = Object.entries(bw).sort((a, b) => b[1] - a[1])[0][0], cell = Object.entries(cells).sort((a, b) => b[1] - a[1])[0][0];
-    const h = (y - bb.min.y) / H;
+    const tag = (kind, of) => { for (let i = f; i < f + 3; i++) cut.setXYZW(i, ...of(i), kind); }, weight = (i, re) => { let w = 0; for (let k = 0; k < 4; k++) if (re.test(bones[si.getComponent(i, k)] ?? '')) w += sw.getComponent(i, k); return w; };
     let r;
     if (isHead) r = cell === '0,0' ? ROLE.skin : cell === '2,0' ? ROLE.eyes : ROLE.hair;
     else if (skinCells.has(cell)) r = ROLE.skin;
+    else if (isArm) { r = ROLE.jacket; tag(3, i => [weight(i, /lowerarm|hand|wrist/), weight(i, /hand|wrist/), 0]); }
+    else if (isLeg) { r = ROLE.pants; tag(4, i => [weight(i, /foot|toes/), 0, 0]); }
     else if (/hand|wrist/.test(bone)) r = ROLE.skin;
     else if (/foot|toes/.test(bone)) r = ROLE.shoes;
-    else if (isLeg) r = ROLE.pants;
-    else if (isArm) r = /lowerarm/.test(bone) ? ROLE.forearm : ROLE.jacket;
-    else if (isBody) {
-      const front = z > bb.min.z + D * 0.6, dx = Math.abs(x - xc) / W;
-      if (h < 0.25) r = ROLE.pants;
-      else if (h < 0.32) r = ROLE.belt;
-      else if (front && h > 0.52 && dx < 0.05) r = ROLE.tie;
-      else if (front && h > 0.5 && dx < 0.05 + (h - 0.5) * 0.5) r = ROLE.shirt;
-      else r = ROLE.jacket;
+    else if (isBody) { r = ROLE.jacket; tag(2, i => [(pos.getX(i) - xc) / W, (pos.getY(i) - bb.min.y) / H, (pos.getZ(i) - bb.min.z) / D]);
     } else r = ROLE.jacket;
     for (let i = f; i < f + 3; i++) { const [, cy] = cellOf(uv.getX(i), uv.getY(i)); uv.setXY(i, (r + 0.5) / NR, Math.min(0.98, Math.max(0.02, uv.getY(i) * 4 - cy))); }
   }
   uv.needsUpdate = true;
-  geoCache.set(key, g); return g;
+  const m = mergeVertices(g, 1e-4); geoCache.set(key, m); return m;
 }
 
 // dress a model made by models.instantiate() (KayKit person). Accessories stay as they were (hidden or not).

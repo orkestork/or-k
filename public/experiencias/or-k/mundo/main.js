@@ -1,15 +1,21 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { renderer, scene, camera, controls, composer, bloom, world, params, updateEnvironment, flushInstances, rand, rr, pick, buildPuffs } from './core.js';
+import { renderer, scene, camera, controls, composer, bloom, world, params, adaptQuality, updateEnvironment, flushInstances, rand, rr, pick, buildPuffs } from './core.js';
 import { buildTextures, TEX, texMat } from './textures.js';
 import { ISLANDS, OUTER, CENTRAL, CENTRAL_SCALE, buildIslands, buildBridges, buildCentralGrid, groundAt, addObstacle, pushOut } from './terrain.js';
 import { anim as decorAnim } from './decor.js';
-import { districts, buildDistrict, animateDistricts, createServiceConsole, buildLogo, logo, decorateCentral, buildBridgeLights, buildSkyDecor } from './service-world.js?v=36';
+import { districts, buildDistrict, animateDistricts, createServiceConsole, buildLogo, logo, decorateCentral, buildBridgeLights, buildSkyDecor } from './service-world.js?v=41';
 import { NPCS, populate, makeHumanoid, person } from './npc.js';
 import { staffOutfit } from './outfits.js?v=5';
 import { loadModels, instantiate, play } from './models.js';
-import { buildSkyLife, buildHallOrca, updateSkyLife, whalePosition } from './sky.js';
-import { buildPavilion } from './pavilion.js?v=20';
+import { buildGarden } from './garden.js';
+import { life as skyLife, updateSkyLife, whalePosition } from './sky.js';
+import { buildWow, updateWow, startShow, endShow, showRunning, orcaNose } from './wow.js';
+import { startScore, stopScore, scoreLevel } from './music.js';
+import { openBrand, initWorlds, buildPortals, openPortalSpots, tickPortals, updateWorld, beforeWorld, afterWorldRender, inWorld, warping, enterWorld, nearbyPortal, worldName, worldPrompt, worldInteract, worldAction, worldsSnapshot, worldsRestore } from './worlds.js';
+import { welcomeSign } from './themes.js';
+import { invited, company } from './brand.js';
+import { buildPavilion } from './pavilion.js?v=22';
 import { loadProps, loadEnvironment } from './props.js?v=5';
 import { buildWildlife, updateWildlife, wildlife, dragonFiring } from './wildlife.js';
 import { buildOuter, updateOuter } from './decor2.js';
@@ -26,10 +32,12 @@ import { spawnPet, updatePet, PET, nearestDragon } from './dragons.js';
 import { ENEMIES, spawnDungeon } from './combat.js';
 import { questSnapshot, questRestore, questStatus } from './quests.js';
 import { teleport, setClass, setLook, mount, releaseKeys } from './player.js';
-import { showAvatarMaker, isAvatarLook, addHeadset } from './avatar.js?v=18';
-import { createChat } from './chat.js?v=10';
+import { showAvatarMaker, isAvatarLook, addHeadset } from './avatar.js?v=19';
+import { createChat } from './chat.js?v=12';
 import { showCharSelect } from './charselect.js';
 import { CLASSES } from './classes.js';
+import { initPlay, updatePlay, afterRender, timeScale, holding, inviting, playPrompt, playInteract, playAction, playSnapshot, playRestore, stopAll, boardOrca } from './play.js';
+import { initGuide, updateGuide, guideSnapshot, guideRestore } from './guide.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -39,9 +47,16 @@ const $ = (s) => document.querySelector(s);
 buildTextures();
 buildPuffs(TEX.puff);
 buildIslands();
-const pavilion = buildPavilion({ districts });
-buildHallOrca();
+const pavilion = buildPavilion({ districts }), garden = buildGarden(pavilion.entranceAngle);
+buildWow({ districts, pavilion, hooks: {
+  onStart: () => { $('#bShow').classList.add('on'); toast('Mira hacia arriba…', 3200); },
+  song: () => whaleSong(12),
+  hit: () => { burst(new THREE.Vector3(0, 1, 0), new THREE.Color(0x6fd8ff), 420, 8, 6); burst(new THREE.Vector3(0, 6.4, 0), new THREE.Color(0x8b5cff), 300, 6, 2); [0, 4, 7, 9].forEach((n, k) => setTimeout(() => chime(n, 0.9), k * 130)); },
+} });
+skyLife.orca = orcaNose;
+buildPortals(districts);
 ISLANDS.forEach(buildDistrict);
+openPortalSpots();
 
 const diagnosisSignals = [
   'Operación · Los pedidos se coordinan a mano y se duplican.',
@@ -204,7 +219,7 @@ let roared = false;
 // ======================================================================
 //  audio — all synthesized
 // ======================================================================
-let ac = null, master = null, reverb = null, soundOn = true;
+let padBus = null, ac = null, master = null, reverb = null, soundOn = true;
 function initAudio() {
   if (ac) return;
   ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume();
@@ -213,7 +228,7 @@ function initAudio() {
   for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
   reverb = ac.createConvolver(); reverb.buffer = ir; const wet = ac.createGain(); wet.gain.value = 0.7; reverb.connect(wet); wet.connect(master);
   // ambient pad
-  const pad = ac.createGain(); pad.gain.value = 0; pad.connect(master); pad.connect(reverb);
+  const pad = padBus = ac.createGain(); pad.gain.value = 0; pad.connect(master); pad.connect(reverb);
   const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.connect(pad);
   const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 400; lfo.connect(lg); lg.connect(lp.frequency); lfo.start();
   [130.81, 196.0, 246.94, 329.63, 392.0].forEach((f, i) => [-6, 6].forEach((det) => {
@@ -222,6 +237,7 @@ function initAudio() {
   }));
   pad.gain.linearRampToValueAtTime(0.5, ac.currentTime + 6);
 }
+function padLevel(v) { if (!padBus) return; const g = padBus.gain; g.cancelScheduledValues(ac.currentTime); g.setTargetAtTime(v, ac.currentTime, 0.6); }
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 function tone(f, t, dur, vol, type = 'sine') {
   const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f;
@@ -270,11 +286,21 @@ function whaleSong(dist) {
 //  picking: crystals, mushrooms, NPCs
 // ======================================================================
 let pickables = [];
+// small pieces are left out of the floor's reflection (layer 1): nobody misses them there and it saves hundreds of draws
+function sparePieces() {
+  const s = new THREE.Vector3(), out = new Set(); for (const n of NPCS) n.root.traverse(o => out.add(o));
+  scene.updateMatrixWorld(); scene.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || out.has(o) || o.isReflector || !o.geometry) return;
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); o.getWorldScale(s); if (o.geometry.boundingSphere.radius * Math.max(s.x, s.y, s.z) < 0.55) o.layers.set(1);
+  });
+}
+camera.layers.enable(1);
 function collectPickables() {
   pickables = [];
   for (const n of NPCS) { if (n.m.hitbox) { pickables.push(n.m.hitbox); n.m.hitbox.userData.npc = n; } else n.root.traverse(o => { if (o.isMesh) pickables.push(o); }); }
 }
-const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+const ray = new THREE.Raycaster(); ray.layers.enable(1);
+const mouse = new THREE.Vector2();
 function pickAt(x, y) {
   mouse.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
   ray.setFromCamera(mouse, camera);
@@ -358,7 +384,7 @@ function serviceAgents() {
     const a = AGENTS[isl.id]; if (!a || !isl.agent) continue;
     const color = districts[isl.id].color;
     const m = person(a[1], [], { outfit: staffOutfit(color), scale: 1 }); addHeadset(m, color);
-    const n = new NPC(m, { island: isl, role: 'agente', behavior: 'stand', name: `${a[0]} · Atención al cliente`, start: isl.agent.pos.clone() });
+    const n = new NPC(m, { island: isl, role: 'agente', behavior: 'stand', name: `${a[0]} · Atención al cliente`, start: isl.agent.pos.clone(), fixedY: isl.agent.pos.y });
     n.heading = isl.agent.heading; n.lines = a[2]; n.service = isl.id; n.chatId = isl.id; n.home = n.heading;
     for (let i = 0; i < 2; i++) {
       const v = new NPC(person(pick(types)), { island: isl, role: 'cliente', speed: rr(0.7, 1.0), idleMin: 2, idleMax: 6, minR: isl.R * 0.35, maxFrac: 0.68 });
@@ -383,14 +409,15 @@ function serviceAgents() {
   }
   // people resting on the lobby sofas, looking at the logo
   ISLANDS.slice(0, 6).forEach((isl, i) => {
-    const a = Math.atan2(isl.c.z, isl.c.x) + Math.PI / 8 + (i % 2 ? 0.08 : -0.08), x = Math.cos(a) * 8.15, z = Math.sin(a) * 8.15;
+    const a = Math.atan2(isl.c.z, isl.c.x) + Math.PI / 8 + (i % 2 ? 0.08 : -0.08), x = Math.cos(a) * 7.78, z = Math.sin(a) * 7.78;
     const v = new NPC(person(pick(types)), { island: CENTRAL, role: 'cliente', behavior: 'sit', start: new THREE.Vector3(x, 0, z), fixedY: 0.02 }); v.chair = true;
     v.heading = Math.atan2(-x, -z); v.lines = ['¡Qué buen lugar para descansar entre stands!', 'Ya hablé con dos stands, me faltan los demás.', 'Esa orca allá arriba es increíble.'];
   });
   // host at the logo island, right where you spawn
+  const ax = Math.cos(ISLANDS[0].ang), az = Math.sin(ISLANDS[0].ang), hostAt = new THREE.Vector3(ax * 10.8 + az * 1.6, 0.02, az * 10.8 - ax * 1.6);
   const host = person('Mage', [], { outfit: staffOutfit(0x7c3cff), scale: 1 }); addHeadset(host, 0x7c3cff);
-  const h = new NPC(host, { island: CENTRAL, role: 'agente', behavior: 'stand', name: 'Ana · Recepción O R-K', start: new THREE.Vector3(2.4, 0.3, 5.0), fixedY: 0.3 });   // stands on the lobby plinth
-  h.heading = -0.4; h.home = h.heading; h.chatId = 'centro';
+  const h = new NPC(host, { island: CENTRAL, role: 'agente', behavior: 'stand', name: 'Ana · Recepción O R-K', start: hostAt, fixedY: 0.02 });   // beside the light path where you arrive
+  h.heading = Math.atan2(ax * 12.6 - hostAt.x, az * 12.6 - hostAt.z); h.home = h.heading; h.chatId = 'centro';
   h.lines = ['¡Bienvenido a O R-K! Cada stand es uno de nuestros servicios.', 'En cada stand te atiende alguien del equipo: acércate al mostrador con el "?".', 'Haz clic en el logo para descubrir las señales del diagnóstico.'];
 }
 
@@ -480,6 +507,7 @@ function say(npc, text, audio, lang) {
 }
 const chat = createChat({
   openChallenge: (id) => serviceConsole.open(id),
+  enterWorld: (id) => visitWorld(id),
   onListen: hush,
   onSend: hush,
   wantsVoice: () => soundOn && ac?.state === 'running',
@@ -566,7 +594,7 @@ combatHooks({
 });
 questHooks({ toast, crystals: () => diagnosis.size, reward: (q) => { STATS.gold += q.gold; gainXp(q.xp); fanfare(); updateHudNow(); saveGame(); } });
 playerHooks({
-  toast, burst, swish,
+  toast, burst, swish, action: () => worldAction() || playAction(),
   fire: (o, dir) => fireBreath(o, dir),
   roar: () => roar(),
   onMount: () => questEvent('mount'),
@@ -576,7 +604,7 @@ playerHooks({
   nova: (p) => { const c = new THREE.Color(0x9fe8ff); for (let k = 0; k < 6; k++) setTimeout(() => burst(new THREE.Vector3(p.x, p.y + 0.4, p.z), c, 70, 6 + k, 0.4), k * 40); chime(9); chime(11, 0.7); },
   rage: (p) => { burst(new THREE.Vector3(p.x, p.y + 1, p.z), new THREE.Color(0xff4a2a), 220, 4, 3); thud(); thud(true); },
   potion: () => drinkPotion(),
-  blocked: () => shopOpen() || chat.isOpen(),
+  blocked: () => shopOpen() || chat.isOpen() || warping(),
   talkNearest: (pos) => {
     let best = null, bd = 3.0;
     for (const n of NPCS) { const d = n.pos.distanceTo(pos); if (d < bd) { bd = d; best = n; } }
@@ -597,6 +625,10 @@ function enterDoor(d) {
   }, 380);
 }
 function interact(pos) {
+  if (warping()) return;
+  if (inWorld()) { worldInteract(); return; }
+  if (P.mode === 'orca') { playInteract(); return; }
+  const gate = nearbyPortal(pos, 2.2); if (gate) { enterWorld(gate.id); return; }
   const d = nearbyDoor(pos); if (d) return enterDoor(d);
   const c = nearbyChest(pos);
   if (c) {
@@ -607,7 +639,7 @@ function interact(pos) {
   }
   let best = null, bd = 3.0;
   for (const n of NPCS) { const dd = n.pos.distanceTo(pos); if (dd < bd) { bd = dd; best = n; } }
-  if (best) talkTo(best, pos); else toast('No hay nada cerca (acércate más)');
+  if (best && !holding() && !inviting() && P.pos.y < 2 && (bd < 1.9 || best.chatId)) talkTo(best, pos); else if (!playInteract()) { if (best) talkTo(best, pos); else toast('No hay nada cerca. Haz clic para lanzar esferas de luz.'); }
 }
 function interiorNpcs(rooms) {
   new NPC(person('Mage', ['Mage_Hat'], { tint: 0xffd0e0 }), { island: rooms.casa, role: 'aldeano', name: 'Abuela Rosa', behavior: 'stand', start: rooms.casa.npcSpot.clone() });
@@ -627,13 +659,15 @@ function petFire(origin, dir, target) {
 const promptEl = () => $('#prompt');
 function gameplayTick(dt, t) {
   // context prompt
-  let txt = '';
-  if (P.mode === 'ride') txt = '';
+  let txt = ''; const gate = nearbyPortal(P.pos, 2.2);
+  if (inWorld()) { txt = worldPrompt(); if (isTouch) txt = txt.replace('<b>E</b>', '💬'); }
+  else if (gate) txt = `<b>${isTouch ? '💬' : 'E'}</b> · Entrar a ${worldName(gate.id)}`;
+  else if (P.mode === 'ride') txt = ''; else if (P.mode === 'orca') txt = playPrompt();
   else {
     const d = nearbyDoor(P.pos), c = nearbyChest(P.pos), dr = nearestDragon(P.pos, 6);
     if (d) txt = `<b>E</b> · ${d.label}`; else if (c) txt = '<b>E</b> · Abrir el cofre';
     else if (dr) txt = `<b>F</b> · Montar a ${dr.name}`;
-    else { for (const n of NPCS) if (n.pos.distanceTo(P.pos) < 2.6) { txt = `<b>E</b> · Hablar con ${n.name}`; break; } }
+    else { let best = null, bd = 3; for (const n of NPCS) { if (n.cheer > 0) continue; const q = n.pos.distanceTo(P.pos); if (q < bd) { bd = q; best = n; } } const talk = best ? `<b>E</b> · Hablar con ${best.name}` : ''; txt = best && !holding() && !inviting() && P.pos.y < 2 && (bd < 1.9 || best.chatId) ? talk : playPrompt() || (holding() ? '' : talk); }
     if (isTouch) txt = txt.replace('<b>E</b>', '💬').replace('<b>F</b>', '🐉');
   }
   const pe = promptEl(); if (pe.dataset.t !== txt) { pe.innerHTML = txt; pe.dataset.t = txt; pe.style.opacity = txt ? 1 : 0; }
@@ -651,7 +685,7 @@ function gameplayTick(dt, t) {
 function snapshot() {
   return {
     stats: { hp: STATS.hp, maxHp: STATS.maxHp, level: STATS.level, xp: STATS.xp, gold: STATS.gold, dmg: STATS.dmg },
-    equip: { ...EQUIP }, quests: questSnapshot(), cls: P.cls, look: P.look ?? null, services: serviceConsole.snapshot(),
+    equip: { ...EQUIP }, quests: questSnapshot(), cls: P.cls, look: P.look ?? null, services: serviceConsole.snapshot(), stands: guideSnapshot(), powers: playSnapshot(), worlds: worldsSnapshot(),
     crystals: crystals.map((c, i) => c.awake ? i : -1).filter(i => i >= 0),
     chests: CHESTS.filter(c => c.open).map(c => c.id), pet: !!PET,
   };
@@ -661,14 +695,14 @@ function restoreSave() {
   const s = loadGame(); if (!s) return;
   Object.assign(STATS, s.stats); Object.assign(EQUIP, s.equip); P.cls = s.cls ?? null; P.look = s.look ?? null; applyEquipment(P);
   questRestore(s.quests);
-  serviceConsole.restore(s.services);
+  serviceConsole.restore(s.services); guideRestore(s.stands); playRestore(s.powers); worldsRestore(s.worlds);
   for (const i of s.crystals ?? []) if (crystals[i] && !crystals[i].awake) { crystals[i].awake = true; totalAwake++; diagnosis.add(crystals[i].note); }
   $('#count').textContent = totalAwake;
   renderDiagnosis();
   for (const id of s.chests ?? []) { const c = CHESTS.find(c => c.id === id); if (c) { openChest(c); c.shine.material.opacity = 0; } }
   if (s.pet) spawnPet(new THREE.Vector3(0, 1, 3));
   updateHudNow();
-  setTimeout(() => toast(`💾 Partida cargada · Nivel ${STATS.level} · ${STATS.gold} de oro`, 3500), 1500);
+  setTimeout(() => toast(P.look?.name ? `¡Hola de nuevo, ${P.look.name}!` : '¡Hola de nuevo!', 3500), 1500);
 }
 function openAvatarMaker(first = false) {
   showAvatarMaker(P.look, (look) => {
@@ -690,11 +724,19 @@ function updateHudNow() { $('#gold').textContent = STATS.gold; $('#lvl').textCon
 $('#bTime').onclick = () => { world.modeTarget = world.modeTarget ? 0 : 1; $('#bTime').textContent = world.modeTarget ? 'Atardecer' : 'Noche'; $('#bTime').classList.toggle('on', !!world.modeTarget); };
 $('#bRotate').onclick = () => { if (P.active) return; controls.autoRotate = !controls.autoRotate; $('#bRotate').classList.toggle('on', controls.autoRotate); };
 $('#bSound').onclick = () => { soundOn = !soundOn; if (!soundOn) hush(); $('#bSound').classList.toggle('on', soundOn); if (ac) master.gain.linearRampToValueAtTime(soundOn ? 0.55 : 0, ac.currentTime + 0.4); };
+let greeted = false, pendingWorld = null;
+// from the chat, the challenge panel or a gate: start walking first if needed, then travel
+function visitWorld(id) { serviceConsole.close(); if (P.active) enterWorld(id); else { pendingWorld = id; $('#bExplore').click(); } }
+$('#serviceWorld').onclick = () => { const id = $('#serviceSelect').value; if (id) visitWorld(id); };
+$('#bShow').onclick = () => { startShow(); };
+$('#bRide').onclick = () => { $('#bRide').blur(); if (P.active) boardOrca(); else { $('#bExplore').click(); if (P.active) setTimeout(boardOrca, 500); } };
+$('#bBrand').onclick = () => { $('#bBrand').blur(); openBrand(); };
+{ const a = ISLANDS[0].ang, w = welcomeSign(); w.position.set(Math.cos(a) * 7.4, 2.75, Math.sin(a) * 7.4); scene.add(w); }
 $('#bMagic').onclick = () => magicRain();
 $('#bExplore').onclick = () => {
-  if (P.active) { stopExplore(); showTouch(false); setCurrentRoom(null); $('#bExplore').classList.remove('on'); $('#bExplore').textContent = 'Explorar caminando'; flyTo(new THREE.Vector3(-10, 2, 12), camEnd.clone()); }
+  if (P.active) { stopAll(); stopExplore(); showTouch(false); setCurrentRoom(null); $('#bExplore').classList.remove('on'); $('#bExplore').textContent = 'Explorar caminando'; flyTo(new THREE.Vector3(-10, 2, 12), camEnd.clone()); }
   else if (!P.cls || !isAvatarLook(P.look)) { openAvatarMaker(true); return; }
-  else { followWhale = false; syncFollow(); fly = null; startExplore(); applyEquipment(P); showTouch(true); setCurrentRoom(null); $('#bExplore').classList.add('on'); $('#bExplore').textContent = 'Vista libre'; }
+  else { followWhale = false; syncFollow(); fly = null; startExplore(); applyEquipment(P); if (!greeted && !matchMedia('(prefers-reduced-motion: reduce)').matches && !params.has('noshow')) { greeted = true; setTimeout(() => { if (!inWorld() && !warping()) startShow(); }, 2600); } showTouch(true); setCurrentRoom(null); $('#bExplore').classList.add('on'); $('#bExplore').textContent = 'Vista libre'; if (pendingWorld) { const id = pendingWorld; pendingWorld = null; greeted = true; enterWorld(id); } }
 };
 $('#bWhale').onclick = () => { if (P.active) $('#bExplore').click(); followWhale = followWhale === 'whale' ? false : 'whale'; syncFollow(); if (followWhale) toast('Siguiendo a la ballena celeste 🐋'); };
 const signalButtons = [...document.querySelectorAll('#diagnosisTools button')];
@@ -709,6 +751,22 @@ for (const button of signalButtons) {
     if (crystal) touchCrystal(crystal, crystal.mesh.getWorldPosition(new THREE.Vector3()));
   };
 }
+initGuide({ districts, onVisit: (name, n) => { toast(n === ISLANDS.length ? '¡Recorriste todos los stands del pabellón!' : `Llegaste a ${name} · ${n} de ${ISLANDS.length} stands`, 3500); chime(n); saveGame(); } });
+initWorlds({ staff: (id) => { const a = AGENTS[id], c = districts[id]?.color; if (!a) return null; const m = person(a[1], [], { outfit: staffOutfit(c), scale: 1 }); addHeadset(m, c); return m; }, voice: () => voice('agente'),
+  finale: () => setTimeout(() => { if (!inWorld()) { startShow(); fanfare(); toast('¡Recorriste los 8 mundos! El pabellón celebra contigo.', 6000); } }, 1600), toast, burst, chime, bloop, thud, fanfare, burstPts, hosts: Object.fromEntries(Object.entries(AGENTS).map(([id, a]) => [id, a[0]])),
+  level: scoreLevel, onEnter: (id) => { stopAll(); if (ac) { padLevel(0.06); startScore(id, ac, master, reverb); } endShow(); hush(); $('#bubble').classList.remove('show'); talking = null; $('#toast').classList.remove('show'); },
+  onLeave: () => { stopScore(); padLevel(0.5); $('#prompt').dataset.t = ''; },
+  onDone: (id, first, n) => { saveGame(); if (first && n === ISLANDS.length) setTimeout(() => toast('¡Superaste los 8 mundos del pabellón!', 6000), 4000); },
+  talk: (id) => { const npc = NPCS.find(x => x.chatId === id); if (npc) openChat(npc, P.pos); } });
+// crackle, impacts and bounces of the interactive hall
+function noiseHit(f0, f1, dur, vol, type = 'bandpass') {
+  if (!ac || !soundOn) return; const t = ac.currentTime, len = Math.ceil(ac.sampleRate * dur), b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = b; f.type = type; f.Q.value = 0.8; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f); f.connect(g); g.connect(master); g.connect(reverb); s.start(t);
+}
+initPlay({ districts, floor: pavilion.floor, toast: (m, ms) => m ? toast(m, ms) : $('#toast').classList.remove('show'), burst, chime, bloop, fanfare, swish: () => swish(P.cls), save: saveGame, away: () => inWorld() || warping(), song: () => whaleSong(8),
+  zap: (v) => noiseHit(5200, 500, 0.35, 0.3 * v), boom: () => { noiseHit(700, 50, 1.1, 0.4, 'lowpass'); thud(); }, click: () => { noiseHit(3000, 2000, 0.05, 0.3); setTimeout(() => noiseHit(1800, 900, 0.08, 0.25), 90); },
+  pling: (h, coin) => { if (!ac || !soundOn) return; const f = coin ? 1320 * 2 ** ((h % 5) * 2 / 12) : 300 + Math.min(12, h) * 45; tone(f, ac.currentTime, coin ? 0.25 : 0.18, coin ? 0.05 : 0.1, 'triangle'); },
+  music: (on) => { if (!ac) return; if (on) { padLevel(0.06); scoreLevel(1); startScore('bosque', ac, master, reverb); } else { stopScore(); padLevel(0.5); } } });
 const serviceConsole = createServiceConsole({
   navigate: visitIsland,
   getProgress: () => diagnosis.size === 3,
@@ -769,7 +827,8 @@ controls.target.copy(intro === 1 ? endTarget : tgtPath.getPoint(0));
 if (params.has('foto')) document.body.classList.add('foto');
 if (params.get('cam')) { const c = params.get('cam').split(',').map(Number); camera.position.set(c[0], c[1], c[2]); controls.target.set(c[3], c[4], c[5]); intro = 1; controls.autoRotate = false; }
 $('#enter').onclick = () => {
-  initAudio();
+  initAudio(); sparePieces();
+  if (invited) setTimeout(() => toast(`Bienvenidos, ${company()}. Este pabellón está preparado para ustedes.`, 6500), 2500);
   const L = $('#loader'); L.style.opacity = 0; setTimeout(() => L.remove(), 1300);
   const cine = intro < 0 && !params.get('cam');
   if (intro < 0) intro = 0;
@@ -788,12 +847,29 @@ $('#enter').onclick = () => {
 // ======================================================================
 //  main loop
 // ======================================================================
+function updateBursts(dt) {
+  for (let i = 0; i < BURST; i++) {
+    if (bLife[i] <= 0) continue;
+    bVel[i * 3 + 1] -= 2.2 * dt; bVel[i * 3] *= 0.985; bVel[i * 3 + 2] *= 0.985;
+    bPos[i * 3] += bVel[i * 3] * dt; bPos[i * 3 + 1] += bVel[i * 3 + 1] * dt; bPos[i * 3 + 2] += bVel[i * 3 + 2] * dt;
+    bLife[i] -= dt * 0.55;
+  }
+  bGeo.attributes.position.needsUpdate = true; bGeo.attributes.life.needsUpdate = true; bGeo.attributes.color.needsUpdate = true;
+}
+let shadowTurn = 0;
 const clock = new THREE.Clock();
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
-let nextSong = 12;
+let nextSong = 12, hallT = 0;
 function tick() {
-  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  const raw = clock.getDelta(), real = Math.min(raw, 0.05), rt = clock.elapsedTime;
+  if (!$('#loader')) adaptQuality(raw);
+  if (inWorld()) hallT += real; const dt = inWorld() ? real : real * timeScale(), t = inWorld() ? rt : (hallT += dt);      // the hall's own time can be frozen (play.js)
   world.time = t;
+  tickPortals(real, rt);
+  if (inWorld()) {      // a themed world runs alone: the pavilion sleeps until you come back
+    beforeWorld(); updatePlayer(dt, t); updateWorld(dt); if (inWorld()) gameplayTick(dt, t);
+    renderer.shadowMap.autoUpdate = true; updateBursts(dt); composer.render(); afterWorldRender(); requestAnimationFrame(tick); return;
+  }
   if (intro >= 0 && intro < 1) {
     intro = Math.min(1, intro + dt / INTRO_SECS); const e = intro * intro * (3 - 2 * intro);
     camera.position.copy(camPath.getPointAt(e)); controls.target.copy(tgtPath.getPoint(camPath.getUtoTmapping(e)));   // target follows the same keyframe as the camera
@@ -809,21 +885,24 @@ function tick() {
     controls.target.add(delta); camera.position.add(delta);
     if (camera.position.distanceTo(controls.target) > 40) camera.position.lerp(controls.target, dt);
   }
-  if (P.active) updatePlayer(dt, t); else controls.update();
+  if (P.active) { if (!holding()) updatePlayer(real, rt); } else controls.update();
   updateEnvironment(dt, t);
-  pavilion.update(t);
+  pavilion.update(t); garden.update(t);
+  updateWow(dt, t, P.active ? P.pos : null);
+  if (!showRunning()) $('#bShow').classList.remove('on');
   updateSkyLife(dt, t);
   animateDistricts(t);
   updateDragons(dt, t);
   updateCombat(dt, t, P);
   updateInteriors(dt, t);
   updatePet(dt, t, P.active ? P.pos : controls.target, ENEMIES, petFire);
-  if (P.active) gameplayTick(dt, t);
+  if (P.active) { gameplayTick(dt, t); updateGuide(P.pos, P.yaw, rt); }
   questMarkersTick(t);
   if (dragonFiring() && !roared) { roared = true; roar(); } if (!dragonFiring()) roared = false;
   if (params.has('dragoncam')) { orcaPosition(_w); controls.target.copy(_w); camera.position.copy(_w).add(new THREE.Vector3(-9, 4, 9)); }
   if (params.has('whalecam')) { whalePosition(_w); controls.target.copy(_w); camera.position.copy(_w).add(new THREE.Vector3(-20, 7, 16)); }
   for (const n of NPCS) n.update(dt, t);
+  updatePlay(real, dt, t);
   if (ffU) { ffU.time.value = t; ffU.boost.value = world.mode; }
 
   // crystal island life
@@ -841,14 +920,7 @@ function tick() {
     m.mesh.material.emissiveIntensity = 1.6 + Math.sin(t * 2 + i * 1.7) * 0.6 + m.bounce * 5 + world.mode * 1.2 + (m.mesh === hovered ? 1.5 : 0);
   });
 
-  // bursts
-  for (let i = 0; i < BURST; i++) {
-    if (bLife[i] <= 0) continue;
-    bVel[i * 3 + 1] -= 2.2 * dt; bVel[i * 3] *= 0.985; bVel[i * 3 + 2] *= 0.985;
-    bPos[i * 3] += bVel[i * 3] * dt; bPos[i * 3 + 1] += bVel[i * 3 + 1] * dt; bPos[i * 3 + 2] += bVel[i * 3 + 2] * dt;
-    bLife[i] -= dt * 0.55;
-  }
-  bGeo.attributes.position.needsUpdate = true; bGeo.attributes.life.needsUpdate = true; bGeo.attributes.color.needsUpdate = true;
+  updateBursts(dt);
 
   // whale song
   if (t > nextSong && ac) { whalePosition(_w); whaleSong(_w.distanceTo(camera.position)); nextSong = t + rr(22, 38); }
@@ -860,13 +932,22 @@ function tick() {
     if (_v.z < 1) { bub.style.left = ((_v.x + 1) / 2 * innerWidth) + 'px'; bub.style.top = ((1 - _v.y) / 2 * innerHeight) + 'px'; }
   }
   // labels
+  const shown = [];
   for (const L of labels) {
     _v.copy(L.isl.c); _v.y += L.h; const d = _v.distanceTo(camera.position); _v.project(camera);
     const vis = _v.z < 1 && d < 380 && d > (P.active ? 14 : 6);
-    L.el.style.display = vis ? 'block' : 'none';
-    if (vis) { L.el.style.transform = `translate(-50%,-50%) translate(${(_v.x + 1) / 2 * innerWidth}px, ${(1 - _v.y) / 2 * innerHeight}px)`; L.el.style.opacity = Math.min(1, (380 - d) / 80); }
+    if (L.vis !== vis) { L.vis = vis; L.el.style.display = vis ? 'block' : 'none'; if (vis) L.w = 0; }
+    if (vis) { L.w ||= L.el.offsetWidth; L.x = (_v.x + 1) / 2 * innerWidth; L.y0 = (1 - _v.y) / 2 * innerHeight; L.d = d; shown.push(L); }
   }
-  composer.render();
+  // nearest first; whoever would cover another one moves up, easing so they never jump
+  shown.sort((a, b) => a.d - b.d).forEach((L, i) => {
+    let y = L.y0; for (let n = 0; n < 9; n++) { const hit = shown.slice(0, i).find(o => Math.abs(o.x - L.x) < (o.w + L.w) / 2 + 6 && Math.abs(o.ty - y) < 31); if (!hit) break; y = hit.ty - 31.5; }
+    L.ty = y; const off = y - L.y0; L.off = L.off === undefined ? off : L.off + (off - L.off) * Math.min(1, dt * 8);
+    L.el.style.transform = `translate(-50%,-50%) translate(${L.x}px, ${L.y0 + L.off}px)`; L.el.style.opacity = Math.min(1, (380 - L.d) / 80);
+  });
+  // matrices once per frame (not once per pass) and shadows every other frame
+  scene.matrixWorldAutoUpdate = false; scene.updateMatrixWorld(); renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = (shadowTurn ^= 1) === 1;
+  composer.render(); afterRender();
   requestAnimationFrame(tick);
 }
 tick();

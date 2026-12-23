@@ -34,7 +34,7 @@ function initialLanguage() {
   catch { return 'es'; }
 }
 
-export function createChat({ onReply, onOpen, onClose, openChallenge, onListen, onSend, onGreeting, wantsVoice }) {
+export function createChat({ onReply, onOpen, onClose, openChallenge, enterWorld, onListen, onSend, onGreeting, wantsVoice }) {
   const panel = $('#chat'), log = $('#chatLog'), form = $('#chatForm'), input = $('#chatInput'), chips = $('#chatChips');
   const submit = form.querySelector('button[type="submit"]');
   const language = $('#chatLanguage');
@@ -190,6 +190,7 @@ export function createChat({ onReply, onOpen, onClose, openChallenge, onListen, 
     submit.textContent = english() ? 'Send' : 'Enviar';
     $('#chatClose').setAttribute('aria-label', english() ? 'Close chat' : 'Cerrar chat');
     $('#chatChallenge').textContent = english() ? 'View challenge' : 'Ver reto';
+    $('#chatWorld').textContent = english() ? 'Enter this world' : 'Entrar a este mundo';
     $('#chatDisclosure').textContent = english() ? 'AI-generated replies and voices. Prefer to talk to a person?' : 'Respuestas y voces generadas por IA. ¿Prefieres hablar con una persona?';
     $('#chatContact').textContent = english() ? 'Contact us →' : 'Escríbenos →';
     if (!current) return;
@@ -217,7 +218,7 @@ export function createChat({ onReply, onOpen, onClose, openChallenge, onListen, 
     current = { id, name, short: name.split(' ·')[0], role, greeting: spanishGreeting };
     histories[id] ??= [{ role: 'assistant', content: greeting() }];
     histories[id][0].content = greeting();
-    $('#chatChallenge').hidden = !hasChallenge;
+    $('#chatChallenge').hidden = $('#chatWorld').hidden = !hasChallenge;
     showHelp(''); localize(); render(); panel.hidden = false;
     document.exitPointerLock?.();
     setTimeout(() => input.focus(), 30);
@@ -232,5 +233,8 @@ export function createChat({ onReply, onOpen, onClose, openChallenge, onListen, 
     setBusy(false);
     const id = current?.id; current = null; onClose?.(id);
   }
+  $('#chatClose').onclick = close;
+  $('#chatChallenge').onclick = () => { const id = current?.id; close(); if (id) openChallenge?.(id); };
+  $('#chatWorld').onclick = () => { const id = current?.id; close(); if (id) enterWorld?.(id); };
   return { open, close, isOpen: () => !panel.hidden };
 }

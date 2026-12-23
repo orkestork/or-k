@@ -1,9 +1,9 @@
 // Third-person hero: mouse-look (pointer lock), WASD movement, sword combat, blocking,
 // mounting and flying dragons, death & respawn, HUD.
 import * as THREE from 'three';
-import { BODIES, isAvatarLook, buildAvatar } from './avatar.js?v=18';
+import { BODIES, isAvatarLook, buildAvatar } from './avatar.js?v=19';
 import { renderer, scene, camera, controls, rand } from './core.js';
-import { groundAt, pushOut } from './terrain.js';
+import { groundAt, pushOut, OBST, HALL, ISLANDS, ARENA } from './terrain.js';
 import { play, oneShot, tickModel } from './models.js';
 import { person } from './npc.js';
 import { STATS, playerSwing, fireCone, xpNeeded, ENEMIES, playerBolt, nova, nearestEnemyInFront } from './combat.js';
@@ -14,20 +14,22 @@ import { currentRoom } from './interiors.js';
 
 export const P = { active: false, mode: 'walk', pos: new THREE.Vector3(), vy: 0, onGround: false, heading: 0, yaw: 0, pitch: 0.35, dist: 6,
   m: null, cls: null, skillCd: 0, rageT: 0, ride: null, attackT: 0, combo: 0, blocking: false, firing: false, move: 0, lastHit: 0, deadT: 0, flyPitch: 0 };
-const H = { nova: () => {}, rage: () => {}, onClass: null, hasShield: null, toast: () => {}, talkNearest: () => {}, interact: () => {}, potion: () => {}, blocked: () => false, burst: () => {}, fire: () => {}, onMount: () => {}, swish: () => {}, roar: () => {}, onExit: () => {} };
+const H = { action: () => false, nova: () => {}, rage: () => {}, onClass: null, hasShield: null, toast: () => {}, talkNearest: () => {}, interact: () => {}, potion: () => {}, blocked: () => false, burst: () => {}, fire: () => {}, onMount: () => {}, swish: () => {}, roar: () => {}, onExit: () => {} };
 export function playerHooks(h) { Object.assign(H, h); }
 export const keys = {};
 export const TOUCH = { on: false, jx: 0, jy: 0 };
 const $ = (s) => document.querySelector(s);
 const GUARD = ['guerrero', 'explorador'];
-const SPAWN = new THREE.Vector3(0, 0, 5.8);
+// you arrive on a light path, outside the sofas, with the whole lobby and its logo in front of you
+const ARRIVAL = ISLANDS[0].ang, SPAWN = new THREE.Vector3(Math.cos(ARRIVAL) * 12.6, 0, Math.sin(ARRIVAL) * 12.6);
+const SPAWN_YAW = Math.atan2(Math.cos(ARRIVAL), Math.sin(ARRIVAL)), SPAWN_PITCH = 0.1;
 
 // ---------- input ----------
 const canvas = renderer.domElement;
 const locked = () => document.pointerLockElement === canvas;
 canvas.addEventListener('mousedown', (e) => {
   if (!P.active || TOUCH.on || H.blocked()) return;
-  if (!locked()) { canvas.requestPointerLock?.(); return; }
+  if (!locked()) { canvas.requestPointerLock?.()?.catch?.(() => {}); return; }
   if (e.button === 0) { if (P.mode === 'ride') P.firing = true; else attack(); }
   if (e.button === 2) skillPress();
 });
@@ -44,7 +46,7 @@ addEventListener('mousemove', (e) => {
   if (!P.active || !locked()) return;
   P.yaw -= e.movementX * 0.0024;
   if (P.mode === 'ride') P.flyPitch = THREE.MathUtils.clamp(P.flyPitch - e.movementY * 0.0022, -0.9, 0.9);
-  else P.pitch = THREE.MathUtils.clamp(P.pitch + e.movementY * 0.0022, -0.3, 1.25);
+  else P.pitch = THREE.MathUtils.clamp(P.pitch + e.movementY * 0.0022, ARENA.on ? ARENA.minPitch : -0.3, 1.25);
 });
 addEventListener('wheel', (e) => { if (P.active) P.dist = THREE.MathUtils.clamp(P.dist + Math.sign(e.deltaY) * 0.6, 2.5, 16); }, { passive: true });
 addEventListener('keydown', (e) => {
@@ -52,9 +54,9 @@ addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (!P.active || !STATS.alive || H.blocked()) return;
   if (e.code === 'Space') { e.preventDefault(); if (P.mode === 'walk' && P.onGround) { P.vy = 7.8; P.onGround = false; } }
-  if (e.code === 'KeyE' && P.mode === 'walk') H.interact(P.pos);
+  if (e.code === 'KeyE' && P.mode !== 'ride') H.interact(P.pos);
   if (e.code === 'KeyR') H.potion();
-  if (e.code === 'KeyF') { if (P.mode === 'ride') dismount(); else mount(); }
+  if (e.code === 'KeyF') { if (P.mode === 'ride') dismount(); else if (P.mode === 'walk') mount(); }
   if (e.code === 'KeyQ' && P.mode === 'walk') attack();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -65,22 +67,26 @@ export function startExplore() {
   if (!P.m) setClass(P.cls || 'guerrero');
   P.m.root.visible = true; P.active = true; P.mode = 'walk';
   respawn(true);
-  P.yaw = 0; P.pitch = 0.35;
+  document.body.classList.add('walking');
   controls.enabled = false; controls.autoRotate = false;
   camera.fov = 60; camera.updateProjectionMatrix();
-  $('#playerHud').style.opacity = 1;
+  $('#guide').style.opacity = 1;
   $('#lockHint').style.opacity = TOUCH.on || chatOpen() ? 0 : 1;
-  H.toast(`${CLASSES[P.cls].icon} ¡Hola, ${P.look?.name || 'viajero'}! Haz clic para usar el ratón · Habla con el equipo en los mostradores "?"`);
+  H.toast(`¡Hola, ${P.look?.name || 'visitante'}! Ana te recibe aquí mismo; en cada stand te atiende alguien del equipo.`, 5000);
 }
 export function stopExplore() {
   if (P.mode === 'ride') dismount(true);
   P.active = false; P.m && (P.m.root.visible = false);
+  document.body.classList.remove('walking');
+  for (const n of NPCS) if (n.tooClose) { n.tooClose = false; n.root.visible = true; }
   controls.enabled = true; camera.fov = 45; camera.updateProjectionMatrix();
   document.exitPointerLock?.();
-  $('#playerHud').style.opacity = 0; $('#lockHint').style.opacity = 0;
+  $('#guide').style.opacity = 0; $('#lockHint').style.opacity = 0;
 }
 function respawn(first = false) {
   P.pos.copy(SPAWN); P.pos.y = (groundAt(SPAWN.x, SPAWN.z) ?? 0.5) + (first ? 0 : 3); P.vy = 0;
+  P.yaw = SPAWN_YAW; P.heading = SPAWN_YAW + Math.PI; P.pitch = SPAWN_PITCH; camDist = P.dist;
+  camera.position.set(Math.sin(P.yaw) * Math.cos(P.pitch), Math.sin(P.pitch), Math.cos(P.yaw) * Math.cos(P.pitch)).multiplyScalar(P.dist).add(P.pos).setY(P.pos.y + 1.35 + Math.sin(P.pitch) * P.dist);
   STATS.hp = STATS.maxHp; STATS.alive = true; P.m.busy = 0; play(P.m, 'idle', 0);
 }
 
@@ -101,6 +107,7 @@ export function setClass(cls) {
 
 // ---------- combat ----------
 export function attack() {
+  if (P.active && P.mode === 'walk' && H.action()) return;      // inside a themed world the click belongs to its game
   if (P.attackT > 0 || !STATS.alive || P.mode !== 'walk') return;
   const C = CLASSES[P.cls || 'guerrero'];
   const key = C.combo[P.combo % C.combo.length]; P.combo++;
@@ -171,6 +178,42 @@ function dismount(force = false) {
   P.m.root.quaternion.identity(); P.m.busy = 0;
 }
 
+// ---------- camera ----------
+let camDist = 6, camLift = 0;
+// stay on this side of the pavilion glass
+function wallDistance(from, to, want) {
+  if (Math.hypot(from.x, from.z) > HALL.R - 1 || Math.hypot(to.x, to.z) < HALL.R - 1.6) return want;
+  const dx = to.x - from.x, dz = to.z - from.z, a = dx * dx + dz * dz, b = from.x * dx + from.z * dz, c = from.x ** 2 + from.z ** 2 - (HALL.R - 1.6) ** 2;
+  return a < 1e-6 ? want : want * THREE.MathUtils.clamp((-b + Math.sqrt(Math.max(0, b * b - a * c))) / a, 0.3, 1);
+}
+// is there furniture between the hero's chest and a camera at this pitch?
+function hidden(pitch, dist) {
+  const cp = Math.cos(pitch), dx = Math.sin(P.yaw) * cp * dist, dz = Math.cos(P.yaw) * cp * dist, len = Math.hypot(dx, dz) || 1;
+  const y0 = P.pos.y + 0.8, dy = P.pos.y + 1.35 + Math.sin(pitch) * dist - y0;
+  for (const o of OBST) {
+    if (!o.h) continue;
+    const ox = o.x - P.pos.x, oz = o.z - P.pos.z, d2 = ox * ox + oz * oz;
+    if (d2 > (len + o.r) ** 2 || d2 < o.r * o.r) continue;
+    const u = (ox * dx + oz * dz) / len, side2 = d2 - u * u;
+    if (u <= 0 || side2 > o.r * o.r) continue;
+    const k = (u - Math.sqrt(o.r * o.r - side2)) / len;
+    if (k < 1 && y0 + dy * k < o.h) return true;
+  }
+  return false;
+}
+// people standing right in front of the lens step out of the shot
+const _fr = new THREE.Frustum(), _sp = new THREE.Sphere(), _pp = new THREE.Vector3(), _pm = new THREE.Matrix4();
+function clearLens() {
+  camera.updateMatrixWorld(); _fr.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  for (const n of NPCS) {
+    const close = Math.hypot(n.root.position.x - camera.position.x, n.root.position.z - camera.position.z) < 1.5 && Math.abs(n.root.position.y + 0.7 - camera.position.y) < 1.6;
+    const out = close || !_fr.intersectsSphere(_sp.set(_pp.copy(n.root.position).setY(n.root.position.y + 0.9), 2.4));      // people outside the picture are not drawn (their skinned meshes are never culled one by one)
+    const far = n.root.position.distanceToSquared(camera.position) > 324;      // beyond 18 m a person's own shadow and contact shading are not noticeable
+    if (far !== n.far) { n.far = far; (n.meshes ??= (() => { const l = []; n.root.traverse(o => { if (o.isMesh) l.push([o, o.castShadow]); }); return l; })()).forEach(([o, c]) => { o.castShadow = c && !far; o.userData.noAO = far; }); }
+    if (out !== !!n.tooClose) { n.tooClose = out; n.root.visible = !out; }
+  }
+}
+
 // ---------- per frame ----------
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _mv = new THREE.Vector3(), _t = new THREE.Vector3(), _c = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 export function updatePlayer(dt, t) {
@@ -181,6 +224,7 @@ export function updatePlayer(dt, t) {
   if (!STATS.alive) { P.deadT -= dt; if (P.deadT <= 0) respawn(); }
 
   if (P.mode === 'ride') { updateRide(dt, t); updateHud(); return; }
+  if (P.mode === 'orca') { play(m, 'sit', 0.2); tickModel(m, dt); clearLens(); return; }      // play.js places you and the camera
 
   // movement relative to camera yaw
   _f.set(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)); _r.set(-_f.z, 0, _f.x);
@@ -201,9 +245,9 @@ export function updatePlayer(dt, t) {
   }
   pushBodies(P.pos, 0.32);
   if (P.blocking) P.heading = Math.atan2(-Math.sin(P.yaw), -Math.cos(P.yaw));
-  P.vy -= 22 * dt; P.pos.y += P.vy * dt;
-  const g = groundAt(P.pos.x, P.pos.z);
-  if (g !== null && P.pos.y <= g + 0.02 && P.pos.y > g - 1.0) { P.pos.y = g; P.vy = 0; P.onGround = true; } else P.onGround = false;
+  const y0 = P.pos.y; P.vy -= 22 * dt; P.pos.y += P.vy * dt;
+  const g = groundAt(P.pos.x, P.pos.z, y0);
+  if (g !== null && P.vy <= 0 && P.pos.y <= g + 0.02 && (ARENA.on || P.pos.y > g - 1.0)) { P.pos.y = g; P.vy = 0; P.onGround = true; } else P.onGround = false;
   if (P.pos.y < -30) { H.toast('¡Splash! Las nubes te devolvieron a la Isla de Cristal ☁️'); respawn(); }
   m.root.position.copy(P.pos); m.root.rotation.set(0, P.heading, 0);
   // animation
@@ -212,22 +256,32 @@ export function updatePlayer(dt, t) {
     if (!P.onGround) key = 'jumpIdle';
     else if (P.blocking && GUARD.includes(P.cls)) key = 'block';
     else if (P.move > 0.2) { key = run ? 'run' : 'walk'; ts = run ? 1.25 : 1.35; }
+    if (P.dance && key === 'idle' && m.A.cheer) { key = 'cheer'; ts = 1.2; }
     play(m, key, 0.15, ts);
   }
   tickModel(m, dt);
   // camera orbit around the hero
   const tgt = _t.copy(P.pos).add(_up.set(0, 1.35, 0));
-  const cp = Math.cos(P.pitch);
-  _c.set(Math.sin(P.yaw) * cp, Math.sin(P.pitch), Math.cos(P.yaw) * cp).multiplyScalar(P.dist).add(tgt);
+  let lift = 0; if (P.pos.x < 300) while (lift < 0.55 && P.pitch + lift < 1 && hidden(P.pitch + lift, P.dist)) lift += 0.08;   // look over furniture instead of through it
+  camLift += (lift - camLift) * Math.min(1, dt * 5);
+  const pitch = P.pitch + camLift, cp = Math.cos(pitch);
+  _c.set(Math.sin(P.yaw) * cp, Math.sin(pitch), Math.cos(P.yaw) * cp).multiplyScalar(P.dist).add(tgt);
   const room = P.pos.x > 300 ? currentRoom() : null;
   if (room) {   // keep the camera inside the walls
     _c.sub(tgt).setLength(Math.min(P.dist, 3.6)).add(tgt);
     _c.x = THREE.MathUtils.clamp(_c.x, room.x0 + 0.35, room.x1 - 0.35); _c.z = THREE.MathUtils.clamp(_c.z, room.z0 + 0.35, room.z1 - 0.35);
     _c.y = THREE.MathUtils.clamp(_c.y, room.y + 0.4, room.y + room.h - 0.3);
   }
-  const cg = groundAt(_c.x, _c.z); if (cg !== null && _c.y < cg + 0.4) _c.y = cg + 0.4;
+  if (!room) {
+    const free = wallDistance(tgt, _c, P.dist);
+    camDist = free < camDist ? free : camDist + (free - camDist) * Math.min(1, dt * 4);     // in at once, back out gently
+    _c.sub(tgt).setLength(camDist).add(tgt);
+  }
+  const cg = ARENA.on ? 0 : groundAt(_c.x, _c.z); if (cg !== null && _c.y < cg + 0.4) _c.y = cg + 0.4;
   camera.position.lerp(_c, Math.min(1, dt * 14));
-  camera.lookAt(tgt); controls.target.copy(tgt);
+  controls.target.copy(tgt);
+  tgt.y += ARENA.on ? ARENA.look * THREE.MathUtils.clamp(1 - pitch * 1.2, 0, 1) + Math.max(0, -pitch) * P.dist * ARENA.lift : room ? 0 : 1.15 * THREE.MathUtils.clamp(1 - pitch * 1.2, 0, 1); camera.lookAt(tgt);      // look a little up: the show is overhead
+  clearLens();
   updateHud();
 }
 function updateRide(dt, t) {

@@ -41,7 +41,7 @@ export const HAIR_COLORS = [['Negro', 0x2a2226], ['Castaño', 0x6b4128], ['Cobri
 const DEFAULT_HEAD = { Knight: ['Knight', 'Knight', 0xe4c08f], Mage: ['Mage', 'Mage', 0x2a2226], Barbarian: ['Bald', 'none', 0x8a7c74], Rogue: ['Rogue', 'Rogue', 0xa9583a], RogueHooded: ['Hooded', 'none', 0x6b4128] };
 export function headDefaults(body) { const [face, hair, hairColor] = DEFAULT_HEAD[body] ?? DEFAULT_HEAD.Knight; return { face, hair, hairColor, beard: body === 'Barbarian' }; }
 const hairMats = new Map();
-const hairMat = (hex) => { if (!hairMats.has(hex)) hairMats.set(hex, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.75, flatShading: true })); return hairMats.get(hex); };
+const hairMat = (hex) => { if (!hairMats.has(hex)) hairMats.set(hex, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.62 })); return hairMats.get(hex); };
 function attachPiece(m, name, material) {
   const src = HEADS.scene?.getObjectByName(name); if (!src) return null;
   const mesh0 = src.isSkinnedMesh ? src : src.getObjectByProperty('isSkinnedMesh', true); if (!mesh0) return null;
@@ -70,18 +70,42 @@ function applyHead(m, look, hatOn) {
 
 // ---------- accessories built on the head bone ----------
 const headOf = (m) => { let h = null; m.root.traverse(o => { if (!h && o.isBone && o.name === 'head') h = o; }); return h; };
+// real size of this head (hair included), measured in the head bone's own space, so accessories fit every hairstyle
+function headSize(model, head) {
+  const v = new THREE.Vector3(), m = new THREE.Matrix4(); let half = 0, top = 0;
+  model.inner.traverse((o) => {
+    if (!o.isSkinnedMesh || !o.visible || !/_Head|Piece_(Face|Hair|Head)/.test(o.name)) return;
+    const k = o.skeleton.bones.indexOf(head); if (k < 0) return;
+    m.multiplyMatrices(o.skeleton.boneInverses[k], o.bindMatrix);
+    const p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); top = Math.max(top, v.y); }
+  });
+  const ear = top * 0.47;
+  model.inner.traverse((o) => {
+    if (!o.isSkinnedMesh || !o.visible || !/_Head|Piece_(Face|Hair|Head)/.test(o.name)) return;
+    const k = o.skeleton.bones.indexOf(head); if (k < 0) return;
+    m.multiplyMatrices(o.skeleton.boneInverses[k], o.bindMatrix);
+    const p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); if (Math.abs(v.y - ear) < 0.2 && Math.abs(v.z) < 0.25) half = Math.max(half, Math.abs(v.x)); }
+  });
+  return top > 0.3 && half > 0.2 ? { half, top, ear } : { half: 0.55, top: 1.1, ear: 0.5 };
+}
 export function addHeadset(model, color) {
   const head = headOf(model); if (!head) return;
   const dark = new THREE.MeshStandardMaterial({ color: 0x1a1426, roughness: 0.4, metalness: 0.4 });
   const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.8), toneMapped: false });
-  const set = new THREE.Group(); set.position.y = 0.62; head.add(set);
-  set.add(new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.05, 6, 24, Math.PI), dark));
+  const { half, top, ear } = headSize(model, head), w = half + 0.03, rise = top + 0.03 - ear;
+  const set = new THREE.Group(); set.position.y = ear; head.add(set);
+  const bandPts = []; for (let i = 0; i <= 24; i++) { const a = i / 24 * Math.PI; bandPts.push(new THREE.Vector3(Math.cos(a) * w, Math.sin(a) * rise, 0)); }
+  set.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bandPts), 32, 0.045, 8), dark));
   for (const sx of [-1, 1]) {
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 16), dark); cup.rotation.z = Math.PI / 2; cup.position.set(sx * 0.68, -0.02, 0); set.add(cup);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.025, 6, 16), glow); ring.rotation.y = Math.PI / 2; ring.position.set(sx * 0.75, -0.02, 0); set.add(ring);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 16), dark); cup.rotation.z = Math.PI / 2; cup.position.set(sx * w, -0.02, 0); set.add(cup);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.025, 6, 16), glow); ring.rotation.y = Math.PI / 2; ring.position.set(sx * (w + 0.065), -0.02, 0); set.add(ring);
   }
-  const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.62, 6), dark); boom.rotation.x = Math.PI / 2 - 0.35; boom.position.set(-0.6, -0.2, 0.28); set.add(boom);
-  const mic = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), glow); mic.position.set(-0.6, -0.31, 0.58); set.add(mic);
+  const tip = new THREE.Vector3(-w * 0.55, -0.27, w * 0.98);
+  const arm = new THREE.CatmullRomCurve3([new THREE.Vector3(-w, -0.08, 0.05), new THREE.Vector3(-w * 0.98, -0.2, w * 0.55), tip]);
+  set.add(new THREE.Mesh(new THREE.TubeGeometry(arm, 16, 0.022, 6), dark));
+  const mic = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), glow); mic.position.copy(tip); set.add(mic);
 }
 function addGlasses(model) {
   const head = headOf(model); if (!head) return;
@@ -112,11 +136,11 @@ function nameTag(model, name) {
   c.strokeStyle = '#a984ff'; c.lineWidth = 4; c.stroke();
   c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name, 256, 58);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-  s.scale.set(1.5, 0.33, 1); s.position.y = (model.h ?? 1.3) + 0.55; s.renderOrder = 10; model.root.add(s);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xc4c4c4, depthTest: false, transparent: true }));
+  s.scale.set(1.1, 0.24, 1); s.position.y = (model.h ?? 1.6) + 0.35; s.renderOrder = 10; model.root.add(s);
 }
 
-export function buildAvatar(look, { scale = 1.05, tag = true } = {}) {
+export function buildAvatar(look, { scale = 1.05, tag = false } = {}) {
   const B = BODIES[look.body] ?? BODIES.Knight;
   const show = [...(B.items[look.item] ?? B.items[0])[1]];
   if (look.hat && B.hat && look.extra !== 'cap') show.push(B.hat);
@@ -162,7 +186,7 @@ export function showAvatarMaker(current, onDone, { onSkip } = {}) {
   const rim = new THREE.DirectionalLight(0x9a7cff, 3); rim.position.set(-3, 2, -3); scene.add(rim);
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.95, 0.08, 48), new THREE.MeshStandardMaterial({ color: 0x241a3d, roughness: 0.4, metalness: 0.5 })); disc.position.y = -0.04; scene.add(disc);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.93, 0.02, 6, 64), new THREE.MeshBasicMaterial({ color: 0xb89cff })); ring.rotation.x = Math.PI / 2; scene.add(ring);
-  const cam = new THREE.PerspectiveCamera(28, 1, 0.1, 50); cam.position.set(0, 1.2, 5.3); cam.lookAt(0, 0.7, 0);
+  const cam = new THREE.PerspectiveCamera(28, 1, 0.1, 50); cam.position.set(0, 1.25, 5.6); cam.lookAt(0, 0.86, 0);
   let model = null, spin = 0.5, drag = null, alive = true;
   const rebuild = () => {
     if (model) { scene.remove(model.root); model.mixer.stopAllAction(); }

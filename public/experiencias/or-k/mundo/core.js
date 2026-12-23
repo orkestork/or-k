@@ -27,7 +27,7 @@ export const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0
 
 // ---------- renderer ----------
 export const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-export const LOW = matchMedia('(pointer: coarse)').matches;
+export const LOW = matchMedia('(pointer: coarse)').matches || /[?&]low\b/.test(location.search);      // ?low shows the phone version on a computer
 renderer.setPixelRatio(Math.min(devicePixelRatio, LOW ? 1.25 : 1.75));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -39,7 +39,7 @@ document.body.appendChild(renderer.domElement);
 export const scene = new THREE.Scene();
 // soft studio reflections so metals and glass read as materials instead of black voids
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.26;
+scene.environmentIntensity = 0.26; export const envBase = { value: 0.26 };
 scene.fog = new THREE.FogExp2(0x1c2134, 0.0026);
 
 export const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 2600);
@@ -80,14 +80,14 @@ float snoise(vec3 v){
 
 // ---------- time of day ----------
 export const PAL = {
-  dusk:  { top: new THREE.Color(0x03050d), mid: new THREE.Color(0x172452), hor: new THREE.Color(0x938ead), low: new THREE.Color(0x0b0c14),
-           fog: new THREE.Color(0x4a4866), sun: 2.6, sunCol: new THREE.Color(0xffc89c), hemi: 0.6,
+  dusk:  { top: new THREE.Color(0x02030a), mid: new THREE.Color(0x101a40), hor: new THREE.Color(0x6d6288), low: new THREE.Color(0x0b0c14),
+           fog: new THREE.Color(0x2b2a44), sun: 1.35, sunCol: new THREE.Color(0xffb27a), hemi: 0.3,
            cloudLit: new THREE.Color(0xb3adc8), cloudShadow: new THREE.Color(0x3a3b5a) },
   night: { top: new THREE.Color(0x02030c), mid: new THREE.Color(0x0b0f33), hor: new THREE.Color(0x1d2550), low: new THREE.Color(0x05030c),
            fog: new THREE.Color(0x1c1840), sun: 0.55, sunCol: new THREE.Color(0x8aa6ff), hemi: 0.4,
            cloudLit: new THREE.Color(0x6a73b8), cloudShadow: new THREE.Color(0x14123a) },
 };
-export const world = { mode: params.has('night') ? 1 : 0, modeTarget: params.has('night') ? 1 : 0, time: 0 };
+export const world = { mode: params.has('night') ? 1 : 0, modeTarget: params.has('night') ? 1 : 0, time: 0, show: 0 };
 
 // ---------- sky ----------
 // real sky: a photographed sunset above the sea of clouds (Poly Haven "Belfast Sunset Pure Sky", CC0), rotated so its sun
@@ -128,7 +128,8 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 48, 24), new THREE.Sha
       float band = sin(vDir.x*6.0 + time*0.15 + sin(vDir.z*4.0 + time*0.1)*2.0)*0.5+0.5;
       c += mix(vec3(0.1,1.0,0.6), vec3(0.6,0.2,1.0), band) * au * pow(band, 3.0) * stars * 0.35;
       vec2 suv = vec2(fract((atan(vDir.z, vDir.x) + 4.02) / 6.2831853 + 0.5), asin(clamp(vDir.y, -1.0, 1.0)) / 3.14159265 + 0.5);
-      vec3 photo = texture2D(tSky, suv).rgb * skyGain;
+      vec3 photo = texture2D(tSky, suv).rgb * skyGain; float pl = dot(photo, vec3(0.3, 0.55, 0.15)); photo *= 1.0 / (1.0 + max(pl - 0.42, 0.0) * 1.25);   // hold the brightest clouds so they keep their shape and warmth
+      photo = mix(vec3(dot(photo, vec3(0.3, 0.55, 0.15))), photo, 1.0 + 0.18 * smoothstep(0.35, 0.8, pl));
       c = mix(photo, c, stars);
       gl_FragColor = vec4(c, 1.0);
       #include <tonemapping_fragment>
@@ -173,12 +174,15 @@ const clouds = new THREE.Mesh(cloudGeo, new THREE.ShaderMaterial({
       vN = normalize(cross(dz, dx));
       vec4 w = modelMatrix*vec4(p,1.0); vWorld = w.xyz; gl_Position = projectionMatrix*viewMatrix*w;
     }`,
-  fragmentShader: `
-    uniform vec3 lit, shadow, fogC, sunDir; uniform float fogD; varying vec3 vWorld; varying vec3 vN; varying float vH;
+  fragmentShader: NOISE + `
+    uniform float time; uniform vec3 lit, shadow, fogC, sunDir; uniform float fogD; varying vec3 vWorld; varying vec3 vN; varying float vH;
     void main(){
-      float d = max(dot(normalize(vN), normalize(sunDir)), 0.0);
+      float far = length(cameraPosition - vWorld), nr = exp(-far * 0.006); vec3 q = vec3(vWorld.xz * 0.045, time * 0.02);
+      float n1 = snoise(q + vec3(0.0, 0.0, vWorld.y * 0.06)), n2 = snoise(q * 2.7 + n1), n3 = snoise(q * 6.5) * nr, puff = n1 * 0.5 + n2 * 0.32 + n3 * 0.3;   // billows: finer the closer you are
+      vec3 nn = normalize(vN + vec3(n2 * 0.5 + n3 * 0.4, 0.0, n1 * 0.5 - n3 * 0.4));
+      float d = max(dot(nn, normalize(sunDir)), 0.0);
       vec3 c = mix(shadow, lit, clamp(d*0.85 + vH*0.45, 0.0, 1.0));
-      c *= 0.85 + 0.3*smoothstep(0.2, 0.9, vH);
+      c *= 0.85 + 0.3*smoothstep(0.2, 0.9, vH) + puff * 0.28;
       c += vec3(0.55, 0.3, 0.18) * pow(d, 4.0) * 0.35;
       vec3 V = normalize(cameraPosition - vWorld);
       c += lit * pow(clamp(1.0 - dot(V, normalize(vN)), 0.0, 1.0), 3.0) * 0.25;
@@ -192,12 +196,15 @@ clouds.position.y = -26;
 scene.add(clouds);
 
 // ---------- post ----------
-const msaaTarget = new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: 4 });
+const msaaTarget = new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
 export const composer = new EffectComposer(renderer, msaaTarget);
 composer.addPass(new RenderPass(scene, camera));
 // ambient occlusion: soft contact shadows where furniture meets the floor and in corners.
 // Glass, glows, sprites and particles are left out of the AO depth so they don't smear it.
 class OrkGTAO extends GTAOPass {
+  setSize(w, h) { super.setSize(Math.round(w * 0.6), Math.round(h * 0.6)); }      // soft by nature: worked out at 60% and spent on sharpness instead
+  // the picture already has its depth: no need to draw the whole hall a second time
+  render(r, write, read, ...a) { this.gtaoMaterial.uniforms.tDepth.value = this.pdMaterial.uniforms.tDepth.value = read.depthTexture; super.render(r, write, read, ...a); }
   overrideVisibility() {
     const cache = this._visibilityCache;
     this.scene.traverse((o) => {
@@ -212,23 +219,35 @@ if (gtao) {
   gtao.blendIntensity = 0.85;
   gtao.updateGtaoMaterial({ radius: 0.8, distanceExponent: 1.6, thickness: 1.2, scale: 1.1, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
   gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 12 });
+  gtao.setGBuffer(msaaTarget.depthTexture, null);
+  for (const m of [gtao.gtaoMaterial, gtao.pdMaterial]) {      // a degenerate pixel (far sky, thin edges) must never become NaN: bloom would spread it into a black square
+    m.fragmentShader = m.fragmentShader.replace('return normalize(cross(dpdx, dpdy));', 'vec3 cr = cross(dpdx, dpdy); float cl = dot(cr, cr); return cl > 1e-20 && cl < 1e20 ? cr / sqrt(cl) : vec3(0.0, 0.0, 1.0);')
+      .replace('gl_FragColor = FRAGMENT_OUTPUT;', 'gl_FragColor = FRAGMENT_OUTPUT; if (!(gl_FragColor.a >= 0.0 && gl_FragColor.a <= 1.0 && gl_FragColor.r >= 0.0 && gl_FragColor.r <= 1.0)) gl_FragColor = vec4(1.0);');
+    m.needsUpdate = true;
+  }
   composer.addPass(gtao);
 }
-export const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.45, 0.92);
+export const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.32, 0.4, 0.95);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 // cinematic grade: gentle S-curve, warm highlights / cool shadows, vignette, fine grain
 export const gradePass = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, night: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, night: { value: 0 }, warp: { value: 0 }, warpCol: { value: new THREE.Color(0xffffff) } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float time, night; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float time, night, warp; uniform vec3 warpCol; varying vec2 vUv;
     float rnd(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time) * 43758.5453); }
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
+      if (warp > 0.0) {                                                     // travelling through a gate: twist, stretch towards the centre and dissolve in the world's colour
+        vec2 q = vUv - 0.5; float r = length(q), an = warp * warp * (1.0 - r) * 3.2, cs = cos(an), sn = sin(an); q = mat2(cs, -sn, sn, cs) * q;
+        c = vec3(0.0); for (int i = 0; i < 12; i++) c += texture2D(tDiffuse, 0.5 + q * (1.0 - warp * (0.35 + float(i) * 0.045))).rgb; c /= 12.0;
+        float ray = pow(0.5 + 0.5 * sin(atan(q.y, q.x) * 22.0 + time * 3.0), 5.0);
+        c += warpCol * (ray * warp * r * 1.6 + exp(-r * r * mix(60.0, 2.0, warp)) * warp); c = mix(c, warpCol, smoothstep(0.72, 1.0, warp));
+      }
       float l = dot(c, vec3(0.299,0.587,0.114));
       c = mix(c, c*c*(3.0-2.0*c), 0.35);                                   // contrast curve
       c += mix(vec3(-0.006,0.004,0.02), vec3(-0.01,0.01,0.05), night) * (1.0-l); // cool shadows
-      c += vec3(0.04,0.02,-0.02) * l * (1.0-night);                         // warm highlights
+      c += vec3(0.018,0.008,-0.008) * l * (1.0-night);                         // warm highlights
       c = mix(vec3(l), c, 1.03);                                            // restrained saturation
       vec2 d = vUv - 0.5; c *= 1.0 - dot(d,d)*0.75;                         // vignette
       c += (rnd(vUv*vec2(1920.0,1080.0)) - 0.5) * 0.025;                    // grain
@@ -242,18 +261,37 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
 });
 
+// ---------- adaptive quality: if the machine can't keep up, render fewer pixels (never fewer things) ----------
+const STEPS = [...new Set([renderer.getPixelRatio(), 1.75, 1.4, 1.15, 0.95])].filter(p => p <= renderer.getPixelRatio()).sort((a, b) => b - a);
+let quick = 0, slowT = 0, frames = 0, level = 0, good = 0, sinceUp = 1e9, cap = 0, capT = 0;
+let settle = 12;      // the first seconds are loading hitches, not the speed of this computer
+function setLevel(l) { level = l; renderer.setPixelRatio(STEPS[l]); composer.setPixelRatio(STEPS[l]); settle = 0.6; }
+export function adaptQuality(rawDt) {
+  if (settle > 0) { settle -= Math.min(rawDt, 0.25); slowT = frames = 0; return; }
+  if (document.hidden || rawDt > 0.25) { slowT = frames = 0; return; }     // loading hitches and hidden tabs don't count
+  slowT += rawDt; frames++; if (rawDt < 0.028) quick++;
+  if (slowT < 2.5) return;
+  // a browser saving battery shows 30 frames however light the scene is: that is not a slow computer, so sharpness stays
+  const held = quick < frames * 0.12 && frames / slowT > 27, fps = held ? 60 : frames / slowT; quick = 0; sinceUp += slowT; if (capT > 0 && (capT -= slowT) <= 0) cap = 0; slowT = frames = 0;
+  if (fps < 45 && level < STEPS.length - 1) { if (sinceUp < 12) { cap = level + 1; capT = 60; } good = 0; setLevel(level + 1); return; }      // the sharper step didn't hold: leave it alone for a minute
+  good = fps > 56 ? good + 1 : 0;
+  if (good >= 2 && level > cap) { good = 0; sinceUp = 0; setLevel(level - 1); }      // room to spare again (a lighter view): give the sharpness back
+}
+
 // ---------- per-frame environment update ----------
 const lc = (out, a, b, t) => out.copy(a).lerp(b, t);
+let airy = 0;      // 1 when the camera is out in the open
 export function updateEnvironment(dt, t) {
   world.mode += (world.modeTarget - world.mode) * Math.min(1, dt * 1.0);
   const m = world.mode, A = PAL.dusk, B = PAL.night;
   lc(skyU.top.value, A.top, B.top, m); lc(skyU.mid.value, A.mid, B.mid, m);
   lc(skyU.hor.value, A.hor, B.hor, m); lc(skyU.low.value, A.low, B.low, m);
-  skyU.stars.value = m; skyU.time.value = t;
+  { const out = Math.hypot(camera.position.x, camera.position.z) > 62 || camera.position.y > 27; airy += ((out ? 1 : 0) - airy) * Math.min(1, dt * 3); } skyU.skyGain.value = (0.8 + airy * 0.75) * (1 - world.show * 0.6); skyU.stars.value = m; skyU.time.value = t;
   lc(scene.fog.color, A.fog, B.fog, m); cloudU.fogC.value.copy(scene.fog.color).lerp(skyU.hor.value, 0.45);
   lc(cloudU.lit.value, A.cloudLit, B.cloudLit, m); lc(cloudU.shadow.value, A.cloudShadow, B.cloudShadow, m);
-  sun.intensity = THREE.MathUtils.lerp(A.sun, B.sun, m); lc(sun.color, A.sunCol, B.sunCol, m);
-  hemi.intensity = THREE.MathUtils.lerp(A.hemi, B.hemi, m);
+  const house = 1 - world.show * 0.85;      // house lights go down during the show
+  sun.intensity = THREE.MathUtils.lerp(A.sun, B.sun, m) * house; scene.environmentIntensity = envBase.value * (1 - world.show * 0.7); lc(sun.color, A.sunCol, B.sunCol, m);
+  hemi.intensity = THREE.MathUtils.lerp(A.hemi, B.hemi, m) * house;
   cloudU.time.value = t;
   WIND.time.value = t;
   gradePass.uniforms.time.value = t % 100; gradePass.uniforms.night.value = m;

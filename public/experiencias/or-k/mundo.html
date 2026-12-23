@@ -241,6 +241,14 @@
   #hint { font-size: 11px; color: var(--muted); text-shadow: 0 1px 8px rgba(0,0,0,.6); letter-spacing: .03em; }
   #labels .label { font: 500 11px/1.2 'Inter', sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--text); background: var(--glass); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; text-shadow: none; backdrop-filter: blur(10px); }
   #labels .label:is(:hover, :focus-visible) { background: var(--accent); border-color: transparent; }
+  body.frozen :is(#hud, #guide, #lockHint, #prompt, #credits, #labels, #hint, #counter, #tbtns, #joy) { opacity: 0 !important; pointer-events: none !important; }
+  #guide span.pw { display: block; margin-top: 2px; }
+  #coinHud { position: fixed; top: 118px; left: 50%; transform: translate(-50%, -14px); z-index: 8; padding: 10px 20px; border-radius: 14px; background: var(--glass2); border: 1px solid var(--line); color: var(--text); font: 500 14px 'Inter', sans-serif; opacity: 0; transition: .3s; pointer-events: none; }
+  #coinHud.on { opacity: 1; transform: translate(-50%, 0); } #coinHud b { color: #ffc24a; font: 26px 'Anton', sans-serif; margin-right: 6px; vertical-align: -2px; }
+  #photoCard { position: fixed; right: 26px; top: 90px; z-index: 12; width: 230px; opacity: 0; visibility: hidden; transform: translateY(-30px) rotate(9deg); transition: .6s cubic-bezier(.2,1.3,.4,1); filter: drop-shadow(0 24px 40px rgba(0,0,0,.5)); }
+  #photoCard.on { opacity: 1; visibility: visible; transform: rotate(3deg); } #photoCard img { width: 100%; display: block; border-radius: 4px; }
+  #photoCard div { display: flex; gap: 6px; margin-top: 8px; } #photoCard button { padding: 9px 14px; border: 0; border-radius: 10px; background: #f2f1ee; color: #0b0c10; font: 600 13px 'Inter', sans-serif; cursor: pointer; } #photoCard .ok { flex: 1; } #photoCard .no { background: var(--glass2); color: var(--text); }
+  @media (max-width: 700px) { #photoCard { width: 150px; right: 14px; top: 130px; } } @media (prefers-reduced-motion: reduce) { #photoCard, #coinHud { transition: opacity .3s; } }
   #toast { background: var(--glass2); border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
   #bubble { background: rgba(250,249,246,.97); color: #16171c; border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
   #bubble b { color: #6a3fe0; }
@@ -258,6 +266,67 @@
   #chatForm button { background: #f2f1ee; color: #0b0c10; }
   #chatForm #chatMic { background: rgba(255,255,255,.06); border: 1px solid var(--line); }
   #serviceFeedback { color: #cdb8ff; }
+  /* walking: a guide instead of the old combat bar, and nothing over the view that belongs to the aerial map */
+  #playerHud, #avatarMaker .amStyle { display: none; }
+  #tbtns button:is([data-a="attack"], [data-a="mount"], [data-a="potion"], [data-a="block"]) { display: none; }
+  body.walking :is(#title, #hint, #labels, #counter, #bRotate) { display: none; }
+  #guide { position: fixed; left: 22px; bottom: 22px; z-index: 6; display: grid; justify-items: center; gap: 8px; padding: 12px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(18px); opacity: 0; pointer-events: none; transition: opacity .6s; }
+  #guideMap { width: 148px; height: 148px; display: block; }
+  #guide div { text-align: center; } #guide b { display: block; max-width: 160px; font: 600 13px/1.3 'Inter', sans-serif; color: var(--text); }
+  #guide span { font: 500 11px 'Inter', sans-serif; color: var(--muted); } #guide em { font-style: normal; color: var(--text); }
+  body.show :is(#hud:not(:hover, :focus-within), #guide, #lockHint, #prompt, #credits, #counter, #labels, #hint) { opacity: 0 !important; transition: opacity .8s; }
+  /* themed worlds */
+  body.inworld :is(#hud, #guide, #credits, #labels, #counter, #hint, #title, #bubble, #diagnosisTools) { display: none !important; }
+  #worldHud { --wc: #a984ff; position: fixed; inset: 0; z-index: 7; pointer-events: none; color: var(--text); font-family: 'Inter', sans-serif; } #worldHud[hidden], #worldHud [hidden] { display: none !important; }
+  #worldHud :is(button, a, input) { pointer-events: auto; font: 500 14px 'Inter', sans-serif; }
+  .wCard { position: absolute; left: 22px; top: 22px; width: min(330px, calc(100vw - 44px)); padding: 16px 18px; border-radius: 16px; background: var(--glass2); border: 1px solid var(--line); backdrop-filter: blur(18px); }
+  .wCard h2 { font: 400 24px/1.15 'Anton', sans-serif; letter-spacing: .01em; } .wGoal { margin-top: 4px; font-size: 14px; line-height: 1.4; }
+  .wBar { height: 6px; margin: 12px 0 7px; border-radius: 6px; background: rgba(255,255,255,.12); overflow: hidden; } .wBar i { display: block; height: 100%; width: 0; border-radius: 6px; background: var(--wc); transition: width .5s cubic-bezier(.2,.9,.3,1); }
+  .wCount { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); } .wHint { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.5; color: var(--muted); } .wHint b { color: var(--text); font-weight: 600; } .wHint:empty { display: none; }
+  .wExit { position: absolute; right: 22px; top: 22px; padding: 11px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--glass2); color: var(--text); cursor: pointer; backdrop-filter: blur(18px); } .wExit:hover { background: rgba(255,255,255,.16); }
+  .wCross { display: none; position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.5), inset 0 0 0 1px rgba(0,0,0,.5); } .wCross::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: var(--wc); } body.aim .wCross { display: block; } .won .wCross, .won .wFrame { display: none !important; }
+  .wFrame { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 6px; box-shadow: 0 0 0 200vmax rgba(0,0,0,.28); } .wFrame.good { border-color: #52f09a; } .wFrame span { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); width: max-content; max-width: 94%; padding: 5px 10px; border-radius: 8px; background: rgba(0,0,0,.7); font-size: 13px; text-align: center; } .wFrame.good span { background: #52f09a; color: #06210f; }
+  .wFlash { position: absolute; inset: 0; background: #fff; opacity: 0; } .wFlash.go { animation: wflash .35s ease-out; } @keyframes wflash { from { opacity: .85; } to { opacity: 0; } }
+  .wBottom { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: grid; justify-items: center; gap: 10px; width: min(1000px, calc(100vw - 32px)); } .wChoices { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .wChoices button { display: flex; align-items: center; gap: 9px; padding: 11px 15px 11px 11px; border-radius: 12px; border: 1px solid var(--line); background: var(--glass2); color: var(--text); cursor: pointer; text-align: left; backdrop-filter: blur(18px); } .wChoices button:hover { background: rgba(255,255,255,.16); } .wChoices button.on { background: #f2f1ee; color: #0b0c10; }
+  .wChoices kbd { min-width: 24px; padding: 2px 6px; border-radius: 6px; background: var(--wc); color: #0b0c10; font: 600 13px 'Inter', sans-serif; text-align: center; } .wChoices i { width: 18px; height: 18px; border-radius: 5px; }
+  .wField { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 14px; background: var(--glass2); border: 1px solid var(--line); font-size: 14px; } .wField input { width: 220px; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255,255,255,.08); color: #fff; font-size: 16px !important; }
+  .wIntro { position: absolute; left: 0; right: 0; top: 34%; text-align: center; opacity: 0; } .wIntro b { display: block; font: 400 clamp(40px, 7vw, 96px)/1.05 'Anton', sans-serif; text-shadow: 0 6px 50px rgba(0,0,0,.6); text-wrap: balance; } .wIntro span { display: block; margin-top: 10px; font-size: 17px; text-shadow: 0 2px 14px rgba(0,0,0,.8); } .wIntro.go { animation: wintro 4s .7s both; } @keyframes wintro { 0% { opacity: 0; transform: scale(1.12); } 18%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  .wEnd { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 28px; border-radius: 20px; background: rgba(14,15,20,.94); border: 1px solid var(--line); box-shadow: 0 30px 90px rgba(0,0,0,.55); pointer-events: auto; } .wEnd h2 { font: 400 36px/1.1 'Anton', sans-serif; } .wStat { display: block; margin-top: 8px; font-size: 16px; color: var(--wc); } .wEnd p { margin-top: 14px; font-size: 15px; line-height: 1.55; }
+  .wShots { display: flex; gap: 8px; margin-top: 16px; } .wShots:empty { display: none; } .wShots canvas { height: 92px; width: auto; border-radius: 6px; }
+  .wBtns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; } .wBtns :is(button, a) { padding: 11px 15px; border-radius: 11px; border: 1px solid var(--line); background: rgba(255,255,255,.07); color: var(--text); text-decoration: none; cursor: pointer; } .wBtns .main { background: #f2f1ee; color: #0b0c10; }
+  #worldHud :focus-visible { outline: 2px solid var(--wc); outline-offset: 2px; }
+  #tbtns button[data-a="attack"] { display: block !important; } body.touch:not(.inworld) #tbtns button[data-a="attack"] { font-size: 0; background: rgba(139,92,255,.55); } body.touch:not(.inworld) #tbtns button[data-a="attack"]::after { content: '✦'; font-size: 26px; } body.inworld #lockHint small { display: none; } body.inworld #prompt { bottom: 160px; } body.inworld #lockHint { bottom: 104px; }
+  #chatWorld { margin: 12px 12px 0; padding: 11px; border: 0; border-radius: 10px; background: #f2f1ee; color: #0b0c10; font: 600 14px 'Inter', sans-serif; cursor: pointer; } #chatWorld:hover { background: #fff; } #chatWorld[hidden] { display: none; } #serviceWorld { width: 100%; margin-top: 12px; background: #f2f1ee !important; color: #0b0c10 !important; }
+  @media (max-width: 760px) { .wCard { left: 10px; top: 10px; width: calc(100vw - 20px); padding: 12px 14px; } .wExit { top: auto; bottom: 10px; right: 10px; padding: 8px 12px; } .wHint { margin-top: 6px; padding-top: 6px; } .wBottom { bottom: 60px; } .wChoices button { padding: 8px 10px; font-size: 13px !important; } }
+  @media (prefers-reduced-motion: reduce) { .wIntro.go { animation-name: none; } .wFlash.go { animation: none; } }
+  body.walking #tip { display: none !important; }
+  body.touch:has(#worldHud.won) :is(#tbtns, #joy, #stick) { visibility: hidden; }
+  body.touch #hud { flex-wrap: nowrap; justify-content: flex-start; width: auto; max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; } body.touch #hud > * { flex: none; } body.touch #hud > span { display: none; }
+  body.touch:not(.inworld) #tbtns { bottom: 92px; } body.touch:not(.inworld) #joy { bottom: 92px; left: 20px; }
+  #askBrand { max-height: calc(100dvh - 24px); overflow: auto; color-scheme: dark; }
+  .wHurt { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 140px 30px rgba(255,40,60,.75); } .wHurt.go { animation: whurt .55s ease-out; } @keyframes whurt { from { opacity: 1; } to { opacity: 0; } }
+  .wPass { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(980px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 18px; border-radius: 20px; background: rgba(14,15,20,.96); border: 1px solid var(--line); box-shadow: 0 30px 90px rgba(0,0,0,.55); pointer-events: auto; } .wPassArt canvas { display: block; width: 100%; height: auto; border-radius: 12px; } .wPass .wBtns { margin-top: 14px; }
+  #askBrand { margin: auto; width: min(460px, calc(100vw - 32px)); padding: 28px; border-radius: 20px; border: 1px solid var(--line); background: #121319; color: var(--text); font: 500 15px/1.5 'Inter', sans-serif; box-shadow: 0 30px 90px rgba(0,0,0,.6); } #askBrand::backdrop { background: rgba(5,6,10,.6); backdrop-filter: blur(6px); } #askBrand h2 { font: 400 32px/1.1 'Anton', sans-serif; } #askBrand p { margin-top: 10px; color: var(--muted); } #askBrand :is(.abName, .abSector, .abUrl) { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: #1d1f28; color: #fff; font: 600 16px 'Inter', sans-serif; } #askBrand .abUrl { margin-top: 12px; font-size: 13px; }
+  #askBrand .abField { display: grid; gap: 6px; margin-top: 14px; font: 600 13px 'Inter', sans-serif; color: var(--muted); } #askBrand .abRow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; } #askBrand .abRow label { position: relative; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 14px 6px 6px; border-radius: 12px; border: 1px solid var(--line); background: #1d1f28; font: 600 14px 'Inter', sans-serif; cursor: pointer; } #askBrand .abRow label:focus-within { outline: 2px solid #a984ff; outline-offset: 2px; }
+  #askBrand .abLogo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } #askBrand .abPrev { display: grid; place-items: center; width: 60px; height: 36px; border-radius: 8px; background: rgba(255,255,255,.1); font-size: 20px; overflow: hidden; } #askBrand .abPrev img { max-width: 52px; max-height: 30px; } #askBrand .abCol input { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; } #askBrand .abNo { border: 0; background: none; color: var(--muted); text-decoration: underline; cursor: pointer; } #askBrand .abMsg { min-height: 22px; font-size: 13px; color: #d9ccff; } #askBrand .wBtns { margin-top: 10px; } #askBrand [hidden] { display: none !important; } #askBrand small { display: block; margin-top: 14px; color: var(--muted); font-size: 12px; } #askBrand button { font: 600 14px 'Inter', sans-serif; } #askBrand :focus-visible { outline: 2px solid #a984ff; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .wHurt.go { animation: none; } }
+  :is(.wCard, .wExit, .wBottom) { z-index: 2; transition: opacity .5s; } .wEnd { z-index: 3; } .arriving :is(.wCard, .wExit, .wBottom, .wCross, .wFrame), .won .wCard { opacity: 0; } body:has(.arriving, .won) #lockHint { opacity: 0 !important; }
+  .wTop { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; } .wStars { font-size: 30px; line-height: 1; letter-spacing: .06em; color: #ffcf4d; } .wTime { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); } .wTip { display: block; margin-top: 10px; font-size: 13px; color: var(--muted); } .wTip:empty { display: none; } .wEnd { animation: wup .5s cubic-bezier(.2,.9,.3,1); } @keyframes wup { from { opacity: 0; transform: translate(-50%, -44%); } }
+  body.touch .wChoices kbd { display: none; } body.touch .wChoices button { padding: 11px 14px; }
+  body.touch.inworld #tbtns { bottom: 24px; grid-template-columns: repeat(3, 60px); direction: rtl; } body.touch.inworld #tbtns button:is([data-a="mount"], [data-a="potion"], [data-a="block"]), body.touch.inworld:not(.aim) #tbtns button[data-a="attack"] { display: none; }
+  body.touch.inworld #tbtns button[data-a="attack"] { font-size: 0; background: rgba(255,255,255,.22); } body.touch.inworld #tbtns button[data-a="attack"]::after { content: '◎'; font-size: 34px; } body.touch.inworld #joy { bottom: 24px; left: 20px; } body.touch:has(.won) #touchUI { display: none !important; }
+  body.touch.inworld .wBottom { bottom: 160px; } body.touch.inworld #prompt { bottom: 172px; }
+  @media (max-width: 760px) { body.inworld .wExit { top: 10px; right: 10px; bottom: auto; padding: 8px 11px; font-size: 12px !important; } .wCard h2 { padding-right: 130px; font-size: 20px; } .wBar { margin: 8px 0 5px; } .wEnd { padding: 20px; } .wEnd h2 { font-size: 28px; } .wBtns :is(button, a) { flex: 1 1 44%; text-align: center; } .wBtns .main { flex-basis: 100%; } }
+  @media (max-height: 500px) { .wCard { left: 12px; top: 12px; width: 268px; padding: 10px 13px; } .wCard h2 { font-size: 19px; } .wGoal, .wHint { font-size: 12px; } .wBar { margin: 7px 0 4px; } .wHint { margin-top: 5px; padding-top: 5px; line-height: 1.35; } .wExit { top: 12px; right: 12px; padding: 8px 12px; } body.touch.inworld .wBottom { bottom: 18px; left: 45.5%; width: calc(100vw - 390px); } body.touch.inworld #prompt { bottom: 90px; } body.touch .wChoices button { padding: 8px 11px; font-size: 13px !important; } .wEnd { padding: 18px 22px; } .wEnd h2 { font-size: 26px; } .wEnd p { margin-top: 8px; font-size: 14px; } .wShots canvas { height: 60px; } .wBtns { margin-top: 12px; } }
+  @media (prefers-reduced-motion: reduce) { .wEnd { animation: none; } }
+  body:not(.walking) #prompt { display: none; }
+  /* narrow windows: the toolbar stays on one line that scrolls sideways, so the hint above never covers it */
+  @media (max-width: 760px) { #hud { flex-wrap: nowrap; justify-content: flex-start; width: auto; max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none; border-radius: 14px; } #hud > * { flex: none; } #lockHint { width: max-content; max-width: calc(100vw - 32px); } #prompt { bottom: 166px; width: max-content; max-width: calc(100vw - 32px); } }
+  #lockHint, #prompt { background: var(--glass2); border: 1px solid var(--line); }
+  #lockHint { border-radius: 14px; } #prompt { border-radius: 12px; font-size: 14px; }
+  #prompt b { background: #f2f1ee; color: #0b0c10; }
+  @media (max-width: 1100px), (pointer: coarse) { #guide { bottom: auto; top: 14px; left: 14px; padding: 8px; } #guideMap { width: 96px; height: 96px; } }
 </style>
 <script type="importmap">
 { "imports": {
@@ -297,8 +366,9 @@
   </div>
   <div class="gold">🪙 <b id="gold">0</b><br>🧪 <b id="potions">1</b> <small>(R)</small></div>
 </div>
-<div id="lockHint">🖱️ Clic en el mundo para mover la cámara · <b>Esc</b> para soltar
-  <small>WASD mover · Shift correr · Espacio saltar · Clic atacar · Clic derecho habilidad · E interactuar · R poción</small></div>
+<div id="guide" role="group" aria-label="Guía del recorrido"><canvas id="guideMap" aria-hidden="true"></canvas><div><b id="guideWhere">Lobby O R-K</b><span>Stands visitados <em id="guideCount">0</em> de 8</span><span class="pw">Poderes despiertos <em id="powerCount">0</em> de 8</span></div></div>
+<div id="lockHint">Haz clic para mirar con el ratón · <b>Esc</b> para soltarlo
+  <small>WASD caminar · Shift correr · Espacio saltar · E activar o hablar · Clic lanzar luz</small></div>
 <div id="crosshair"></div>
 <div id="vignetteHit"></div>
 <div id="prompt"></div>
@@ -306,6 +376,7 @@
 <div id="credits">Personajes: KayKit · Kay Lousberg &nbsp;|&nbsp; Muebles, plantas y cielo: Poly Haven &nbsp;(CC0)</div>
 <section id="chat" aria-label="Chat con el equipo O R-K" hidden>
   <header><div><b id="chatName"></b><small id="chatRole"></small></div><select id="chatLanguage" aria-label="Idioma / Language"><option value="es">ES</option><option value="en">EN</option></select><button id="chatChallenge" type="button">Ver reto</button><button id="chatClose" type="button" aria-label="Cerrar chat">×</button></header>
+  <button id="chatWorld" type="button">Entrar a este mundo</button>
   <div id="chatLog" role="log" aria-live="polite"></div>
   <div id="chatChips"></div>
   <form id="chatForm"><button type="button" id="chatMic" aria-label="Hablar con el micrófono" aria-pressed="false" title="Mantén la conversación con tu voz" hidden>🎤</button><input id="chatInput" maxlength="400" autocomplete="off" placeholder="Escribe o usa el 🎤…" aria-label="Escribe tu mensaje"><button type="submit">Enviar</button></form>
@@ -318,12 +389,16 @@
   <p id="serviceQuestion"></p>
   <div id="serviceOptions"></div>
   <p id="serviceFeedback" role="status"></p>
+  <button id="serviceWorld" type="button">Entrar a este mundo</button>
 </aside>
 <div id="hud" class="fade">
   <select id="serviceSelect" aria-label="Visitar un servicio"><option value="">Stands de servicio</option></select>
   <span>Retos <b id="serviceProgress" aria-live="polite">0</b>/9</span>
   <button id="bUnderstand">Ir al lobby</button>
   <button id="bExplore" class="primary">Explorar caminando</button>
+  <button id="bShow">Ver el show</button>
+  <button id="bRide" title="Vuela por el pabellón y atrapa los aros de luz">Montar la orca</button>
+  <button id="bBrand" title="Pon el nombre, el logo y el color de una empresa en todos los mundos">Mi empresa</button>
   <button id="bTime">Noche</button>
   <button hidden id="bWhale">🐋 Ballena</button>
   <button hidden id="bDragon">Volar en orca</button>
@@ -334,6 +409,6 @@
   <button hidden id="bReset" title="Nueva partida">↺</button>
   <label hidden for="glow">Brillo</label><input hidden id="glow" type="range" min="0" max="2.5" step="0.05" value="0.75">
 </div>
-<script type="module" src="mundo/main.js?v=ork-pabellon-46"></script>
+<script type="module" src="mundo/main.js?v=ork-pabellon-90"></script>
 </body>
 </html>

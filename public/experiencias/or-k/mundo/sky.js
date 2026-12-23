@@ -63,7 +63,7 @@ function updateWhale(t) {
   for (const f of w.fins) f.rotation.z = Math.sin(t * 1.1) * 0.35 * f.userData.s;
   w.fluke.rotation.x = Math.sin(t * 1.1 - 1.5) * 0.4;
 }
-export function whalePosition(out) { return life.whale ? out.copy(life.whale.segs[2].m.position) : out.set(62, 19, 0); }
+export function whalePosition(out) { return life.orca ? life.orca(out) : life.whale ? out.copy(life.whale.segs[2].m.position) : out.set(62, 19, 0); }
 
 // ---------- birds ----------
 function buildBirds() {

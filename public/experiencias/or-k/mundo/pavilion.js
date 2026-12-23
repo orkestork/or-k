@@ -2,10 +2,12 @@
 // to every stand, a glazed wall with the entrance, a ribbed glass dome, hanging service banners and a
 // curved LED wall playing the O R-K showreel. The dome hides itself when the camera is outside/above.
 import * as THREE from 'three';
+import { paintTexture } from './play.js';
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { scene, camera, LOW, skyEnv } from './core.js';
 import { HALL, ISLANDS, addObstacle } from './terrain.js';
+import { oceanDomeMaterial, glassDomeMaterial } from './wow.js';
 import { requestProp, onProp, oakMaterial, pbrMaps } from './props.js?v=5';
 
 const ENTRANCE = HALL.entrance;                           // world angle of the doors (faces the opening camera)
@@ -26,16 +28,17 @@ function floorMaterial() {
   // lightmap baked in Blender/Cycles (scripts/blender/bake_floor.py): sky, low sun, stand spots, neon bounce
   const bake = new THREE.TextureLoader().load('entorno/bake/floor_bake.jpg?v=2'); bake.colorSpace = THREE.NoColorSpace; bake.anisotropy = 4;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = { value: 0 }; sh.uniforms.uBake = { value: bake }; m.userData.u = sh.uniforms;
+    sh.uniforms.uTime = { value: 0 }; sh.uniforms.uShow = { value: 0 }; sh.uniforms.uWave = { value: -1 }; sh.uniforms.uHero = { value: new THREE.Vector2(999, 999) }; sh.uniforms.uBake = { value: bake }; sh.uniforms.uPaint = { value: paintTexture }; sh.uniforms.uDance = { value: 0 }; sh.uniforms.uBeat = { value: 0 }; sh.uniforms.uFlood = { value: new THREE.Vector4() }; sh.uniforms.uFloodC = { value: new THREE.Color() }; sh.uniforms.uOrb = { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }; sh.uniforms.uOrbC = { value: Array.from({ length: 6 }, () => new THREE.Color()) }; m.userData.u = sh.uniforms;
     sh.vertexShader = 'varying vec2 vF;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = vec2(position.x, -position.y);');
-    sh.fragmentShader = `uniform float uTime; uniform sampler2D uBake; varying vec2 vF;
+    sh.fragmentShader = `uniform float uTime, uShow, uWave; uniform vec2 uHero; uniform sampler2D uBake, uPaint; uniform float uDance, uBeat; uniform vec4 uFlood, uOrb[6]; uniform vec3 uFloodC, uOrbC[6]; varying vec2 vF;
       const float ANG[8] = float[8](${angles.map(a => a.toFixed(4)).join(',')});
       float line(float x, float w) { float f = fwidth(x) * 1.5; return 1.0 - smoothstep(w, w + f, abs(x)); }
       ` + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       float r = length(vF), a = atan(vF.y, vF.x);
       vec3 bk = texture2D(uBake, vec2(vF.x / ${(2 * HALL.R).toFixed(1)} + 0.5, -vF.y / ${(2 * HALL.R).toFixed(1)} + 0.5)).rgb * 2.0;
       bk = vec3(dot(bk, vec3(0.2126, 0.7152, 0.0722)));
-      diffuseColor.rgb *= mix(vec3(1.0), bk, 0.85);
+      diffuseColor.rgb *= mix(vec3(1.0), bk, 0.6);
+      { float ln = dot(diffuseColor.rgb, vec3(0.333)); diffuseColor.rgb = mix(vec3(ln), diffuseColor.rgb, 0.4) * vec3(0.105, 0.1, 0.115) * (0.75 + 0.6 * ln); }      // near-black polished stone: the stands and the sea overhead bring the colour
       // tiles
       vec2 g = fract(vF / 2.4) - 0.5; float tiles = 1.0 - smoothstep(0.47, 0.5, max(abs(g.x), abs(g.y)));
       // light paths from the lobby to each stand
@@ -45,15 +48,34 @@ function floorMaterial() {
       float lobby = 1.0 - smoothstep(9.0, 9.1, r);
       float ringWalk = smoothstep(51.0, 51.1, r) * (1.0 - smoothstep(55.5, 55.6, r));
       // honed dark-stone runners with thin brass inlays (no neon: the light comes from the architecture)
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.36, 0.355, 0.35), max(path, ringWalk) * 0.9);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(2.1, 1.95, 1.85), max(path, ringWalk) * 0.9);
       float brass = max(edge, max(line(r - 9.0, 0.05), max(line(r - 51.0, 0.04), line(r - 55.6, 0.04))));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.58, 0.32), brass);
-      totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * brass * 0.12;`);
+      totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * brass * 0.3;
+      // light falling through the sea overhead
+      vec2 cp = mod(vF * 0.55, 6.2831853) - 250.0, ci = cp; float cc = 1.0;
+      for (int n = 0; n < 3; n++) { float k = uTime * 0.4 * (1.0 - 0.3 / float(n + 1)); ci = cp + vec2(cos(k - ci.x) + sin(k + ci.y), sin(k - ci.y) + cos(k + ci.x)); cc += 1.0 / length(vec2(cp.x / (sin(ci.x + k) / 0.0065), cp.y / (cos(ci.y + k) / 0.0065))); }
+      cc = clamp(pow(abs(1.17 - pow(cc / 3.0, 1.4)), 8.0), 0.0, 1.0);
+      totalEmissiveRadiance += vec3(0.16, 0.5, 0.85) * cc * (0.075 + uShow * 0.42) * (1.0 - smoothstep(40.0, 58.0, r));
+      diffuseColor.rgb *= 1.0 - uShow * 0.45;
+      // pulses of light travelling along the path edges to every stand
+      float run = pow(fract(r / 9.0 - uTime * 0.28), 9.0);
+      totalEmissiveRadiance += mix(vec3(0.5, 0.3, 1.0), vec3(0.3, 0.9, 1.0), smoothstep(9.0, 27.0, r)) * edge * run * (2.2 + uShow * 1.6);
+      // what the visitor does (play.js): painted light, balls passing over, dance floor, brand colour
+      vec3 pc = texture2D(uPaint, vF / ${(2 * HALL.R).toFixed(1)} + 0.5).rgb; float pm = min(1.0, max(pc.r, max(pc.g, pc.b)) * 1.15); diffuseColor.rgb = mix(diffuseColor.rgb, pc * 0.75, pm * 0.93); totalEmissiveRadiance += pc * 0.42;
+      for (int i = 0; i < 6; i++) { float od = distance(vF, uOrb[i].xy); totalEmissiveRadiance += uOrbC[i] * uOrb[i].z * exp(-od * od * 0.9) * 0.9; }
+      if (uDance > 0.0) { vec2 id = floor(vF / 2.4); float hs = fract(sin(dot(id, vec2(12.9898, 78.233)) + floor(uBeat) * 1.7) * 43758.5453); vec3 dc = 0.5 + 0.5 * cos(6.2831853 * (hs + vec3(0.0, 0.33, 0.67)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, dc * 0.12, uDance * 0.86); totalEmissiveRadiance += dc * dc * tiles * uDance * (0.25 + 0.75 * exp(-fract(uBeat) * 2.0)) * step(0.35, hs) * 0.9; }
+      if (uFlood.w > 0.0) { float fd = distance(vF, uFlood.xy) - uFlood.z; diffuseColor.rgb = mix(diffuseColor.rgb, uFloodC * (0.35 + 0.65 * dot(diffuseColor.rgb, vec3(0.333))), uFlood.w * step(fd, 0.0) * 0.82); totalEmissiveRadiance += uFloodC * uFlood.w * (exp(-fd * fd * 0.6) * 2.2 + step(fd, 0.0) * 0.1); }
+      // rings spreading under your feet, and the show's shock wave
+      float hd = length(vF - uHero); totalEmissiveRadiance += vec3(0.4, 0.45, 1.0) * pow(0.5 + 0.5 * sin(hd * 7.0 - uTime * 4.5), 10.0) * smoothstep(2.4, 0.3, hd) * 0.4;
+      if (uWave > 0.0) { float wd = r - uWave; totalEmissiveRadiance += (vec3(0.4, 0.9, 1.0) * exp(-wd * wd * 2.5) * 1.5 + vec3(0.35, 0.2, 1.0) * smoothstep(-9.0, 0.0, wd) * step(wd, 0.0) * 0.4) * (1.0 - smoothstep(30.0, 60.0, uWave)); }`);
   };
-  m.customProgramCacheKey = () => 'orkhallfloor-baked';
+  m.customProgramCacheKey = () => 'orkhallfloor-dark';
   return m;
 }
 
+export const domeY = (r) => HALL.wallH + (HALL.roofH - HALL.wallH) * Math.sqrt(Math.max(0, 1 - Math.min(1, Math.max(0, (r - 8) / (HALL.R - 8))) ** 2));      // height of the dome at a distance from the centre
 function domeCurve(t) { const k = t * Math.PI / 2; return { r: 8 + (HALL.R - 8) * Math.cos(k), y: HALL.wallH + (HALL.roofH - HALL.wallH) * Math.sin(k) }; }
 
 export function buildPavilion({ districts }) {
@@ -66,9 +88,10 @@ export function buildPavilion({ districts }) {
   // ---- floor + floating foundation ----
   const floor = new THREE.Mesh(new THREE.CircleGeometry(R, 160), floorMaterial()); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; root.add(floor);
   // polished-floor reflections: a soft, Fresnel-weighted mirror laid just above the marble (desktop only)
+  let mirror = null;
   if (!LOW) {
-    const mirror = new Reflector(new THREE.CircleGeometry(R - 0.4, 128), {
-      textureWidth: Math.round(innerWidth * 0.5), textureHeight: Math.round(innerHeight * 0.5), multisample: 0, clipBias: 0.003,
+    mirror = new Reflector(new THREE.CircleGeometry(R - 0.4, 128), {
+      textureWidth: Math.round(innerWidth * 0.62), textureHeight: Math.round(innerHeight * 0.62), multisample: 0, clipBias: 0.003,
       shader: {
         name: 'OrkFloorReflection',
         uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null } },
@@ -76,13 +99,13 @@ export function buildPavilion({ districts }) {
           void main(){ vUv = textureMatrix * vec4(position, 1.0); vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `uniform sampler2D tDiffuse; varying vec4 vUv; varying vec3 vW;
           void main(){
-            vec2 uv = vUv.xy / vUv.w, px = vec2(0.0035, 0.005);
+            vec2 uv = vUv.xy / vUv.w, px = vec2(0.0018, 0.0032);
             vec3 c = texture2D(tDiffuse, uv).rgb * 0.36;
             c += (texture2D(tDiffuse, uv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, uv - vec2(px.x, 0.0)).rgb) * 0.16;
             c += (texture2D(tDiffuse, uv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, uv - vec2(0.0, px.y)).rgb) * 0.16;
-            c = min(c, vec3(0.9));   // keep hot neon/LED reflections from blooming into flares
+            c = min(c, vec3(1.1));   // keep hot neon/LED reflections from blooming into flares
             float cosV = abs(normalize(cameraPosition - vW).y);
-            float fres = 0.10 + 0.42 * pow(1.0 - cosV, 3.0);
+            float fres = 0.17 + 0.58 * pow(1.0 - cosV, 2.4);
             float edge = smoothstep(${(R - 0.4).toFixed(1)}, ${(R - 4).toFixed(1)}, length(vW.xz));
             gl_FragColor = vec4(c, fres * edge);
             #include <tonemapping_fragment>
@@ -90,6 +113,7 @@ export function buildPavilion({ districts }) {
           }`,
       },
     });
+    { const draw = mirror.onBeforeRender; let n = 0; mirror.onBeforeRender = (...a) => { if (n++ % 2 === 0) draw.apply(mirror, a); }; }      // the reflection refreshes every other frame: it is blurred anyway
     mirror.material.transparent = true; mirror.material.depthWrite = false;
     mirror.rotation.x = -Math.PI / 2; mirror.position.y = 0.015; mirror.renderOrder = 0; mirror.userData.noAO = true; root.add(mirror);
   }
@@ -105,7 +129,7 @@ export function buildPavilion({ districts }) {
       for (let g = 0; g < 4; g++) { c.fillStyle = 'rgba(120,80,50,.15)'; c.fillRect(x + Math.random() * 12, 0, 1.5, h); } }
   });
   woodTex.wrapS = THREE.RepeatWrapping; woodTex.repeat.set(46, 1);
-  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 3.2, 160, 1, true, th0, thL), oakMaterial(38, 1.2, { side: THREE.DoubleSide }));
+  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 3.2, 160, 1, true, th0, thL), oakMaterial(38, 1.2, { side: THREE.DoubleSide, color: 0x75655a }));
   skirt.position.y = 1.6; skirt.receiveShadow = true; root.add(skirt);
   const glass = new THREE.Mesh(new THREE.CylinderGeometry(R, R, HALL.wallH - 3.2, 160, 1, true, th0, thL),
     new THREE.MeshStandardMaterial({ color: 0xdde5ee, metalness: 0.9, roughness: 0.05, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
@@ -115,6 +139,19 @@ export function buildPavilion({ districts }) {
   for (let i = 0; i < 40; i++) { const phi = i / 40 * Math.PI * 2; if (Math.abs(((phi - ENTRANCE) + Math.PI * 3) % (Math.PI * 2) - Math.PI) < gap / 2) continue; m4.makeRotationY(-phi).setPosition(Math.cos(phi) * R, HALL.wallH / 2, Math.sin(phi) * R); mull.setMatrixAt(mi++, m4); }
   mull.count = mi; mull.castShadow = true; root.add(mull);
   for (const y of [3.2, 7.1, HALL.wallH]) { const ringB = new THREE.Mesh(new THREE.TorusGeometry(R, 0.14, 6, 160), steel); ringB.rotation.x = Math.PI / 2; ringB.position.y = y; root.add(ringB); }
+  // parametric timber: hundreds of oak fins follow a slow wave all around the hall, lit from below
+  {
+    const N = LOW ? 220 : 420, finM = oakMaterial(0.35, 3, { color: 0x8a6a4e }), fins = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 0.13), finM, N), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), ax = new THREE.Vector3(0, 1, 0); let n = 0;
+    const away = (a, b, d) => Math.abs(((a - b) + Math.PI * 3) % (Math.PI * 2) - Math.PI) > d;
+    for (let i = 0; i < N; i++) {
+      const a = i / N * Math.PI * 2; if (!away(a, ENTRANCE, gap / 2 + 0.03) || !away(a, ENTRANCE + Math.PI, 0.235)) continue;
+      const pic = Math.min(1, ...ISLANDS.map(q => Math.abs(((a - Math.atan2(q.c.z, q.c.x) + Math.PI / 8) + Math.PI * 3) % (Math.PI * 2) - Math.PI) / 0.09)), w = (0.5 + 0.5 * Math.sin(a * 5 + 0.6) * Math.cos(a * 3 - 1.1)) * (pic < 0.98 ? 0 : 1), d = 0.3 + w * 1.2, h = pic < 0.98 ? 0.6 : 5.2 + w * 6.6;
+      p.set(Math.cos(a) * (R - 0.25 - d / 2), 3.2 + h / 2 - 0.02, Math.sin(a) * (R - 0.25 - d / 2)); fins.setMatrixAt(n++, m4.compose(p, q.setFromAxisAngle(ax, -a), sc.set(d, h, 1)));
+    }
+    fins.count = n; fins.receiveShadow = true; fins.castShadow = false; root.add(fins);
+    const wash = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.2, R - 0.2, 7, 160, 1, true, th0, thL), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
+      vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 u; void main(){ float y = 1.0 - u.y; gl_FragColor = vec4(vec3(1.0, 0.55, 0.26) * pow(1.0 - u.y, 3.0) * 0.55, 1.0); }' })); wash.position.y = 6.7; wash.renderOrder = 1; root.add(wash);
+  }
   // entrance portal
   const ex = Math.cos(ENTRANCE) * R, ez = Math.sin(ENTRANCE) * R, portal = new THREE.Group(); portal.position.set(ex, 0, ez); portal.lookAt(0, 0, 0); root.add(portal);
   for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.8, 7.5, 0.8), white); p.position.set(s * 7.6, 3.75, 0); p.castShadow = true; portal.add(p); }
@@ -138,9 +175,15 @@ export function buildPavilion({ districts }) {
   }
   for (const t of [0.35, 0.68, 1]) { const { r, y } = domeCurve(t); const ring = new THREE.Mesh(new THREE.TorusGeometry(r, t === 1 ? 0.3 : 0.14, 8, 128), t === 1 ? violetGlow : ribMat); ring.rotation.x = Math.PI / 2; ring.position.y = y; roof.add(ring); }
   const domeGlass = new THREE.Mesh(new THREE.LatheGeometry(ribPts.map(([r, y]) => new THREE.Vector2(r, y)), 96),
-    new THREE.MeshStandardMaterial({ color: 0xdde5ee, metalness: 0.9, roughness: 0.05, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }));
-  domeGlass.renderOrder = 2; roof.add(domeGlass);
-  skyEnv.then((env) => { domeGlass.material.envMap = env; domeGlass.material.envMapIntensity = 1.8; domeGlass.material.needsUpdate = true; });
+    oceanDomeMaterial());
+  domeGlass.renderOrder = -5; roof.add(domeGlass);   // the backdrop: drawn before every other see-through piece
+  // from outside the dome closes with a clear crown on top, so the pavilion always has its roof
+  const shellPts = [...ribPts.map(([r, y]) => new THREE.Vector2(r + 0.18, y + 0.1)), ...[0.25, 0.5, 0.75, 1].map(k => new THREE.Vector2(Math.max(0.01, 8.18 * Math.cos(k * Math.PI / 2)), HALL.roofH + 0.1 + 2.6 * Math.sin(k * Math.PI / 2)))];
+  const shell = new THREE.Mesh(new THREE.LatheGeometry(shellPts, 128), glassDomeMaterial()); shell.renderOrder = 6; shell.userData.noAO = true; roof.add(shell);
+  const crown = new THREE.Group(); roof.add(crown); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, c = new THREE.CatmullRomCurve3([0, 0.33, 0.66, 1].map(k => new THREE.Vector3(Math.cos(a) * 8 * Math.cos(k * Math.PI / 2), HALL.roofH + 2.5 * Math.sin(k * Math.PI / 2), Math.sin(a) * 8 * Math.cos(k * Math.PI / 2)))); crown.add(new THREE.Mesh(new THREE.TubeGeometry(c, 14, 0.09, 6), ribMat)); }
+  let outside = 0, seenAt = null; const floorRough = floor.material.roughness;      // matte from the air: otherwise the big lamp burns a white blot on it
+  // the cables of the stand rings end exactly at the glass
+  const hangUp = () => { const w = new THREE.Vector3(), list = []; scene.traverse(o => { if (o.userData.hang) list.push(o); }); for (const o of list) { o.getWorldPosition(w); const bottom = w.y - o.userData.hang / 2, len = domeY(Math.hypot(w.x, w.z)) - bottom; if (len < 0.2) { o.visible = false; continue; } o.scale.y = len / o.userData.hang; o.position.y += len / 2 - o.userData.hang / 2; } };
   // spot lights along the ribs (just glowing discs, cheap)
   const spotG = new THREE.CircleGeometry(0.35, 16), spots = new THREE.InstancedMesh(spotG, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.4, 1.2), toneMapped: false, side: THREE.DoubleSide }), N * 2);
   let si = 0; const q = new THREE.Quaternion(), sc = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
@@ -154,15 +197,15 @@ export function buildPavilion({ districts }) {
     const tex = canvasTex(256, 768, (c, w, h) => {
       const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#101114'); g.addColorStop(1, '#1d1e24'); c.fillStyle = g; c.fillRect(0, 0, w, h);
       c.fillStyle = col; c.fillRect(0, 0, w, 14); c.fillRect(0, h - 14, w, 14);
-      c.save(); c.translate(w / 2 + 34, h - 60); c.rotate(-Math.PI / 2); c.fillStyle = '#fff'; c.textBaseline = 'middle';
+      c.save(); c.translate(w / 2 + 34, h - 60); c.rotate(-Math.PI / 2); c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle';
       let fs = 92; c.font = `${fs}px Anton`; const label = d.name.toUpperCase(); while (c.measureText(label).width > h - 150 && fs > 40) { fs -= 4; c.font = `${fs}px Anton`; }
       c.fillText(label, 0, 0); c.restore();
       c.fillStyle = col; c.font = '600 26px Inter'; c.textAlign = 'center'; c.fillText('O R-K', w / 2 - 50, 60);
     });
-    const phi = Math.atan2(isl.c.z, isl.c.x), r = 47, b = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 9.6), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.5, side: THREE.DoubleSide, roughness: 0.8 }));
+    const phi = Math.atan2(isl.c.z, isl.c.x), r = 47, b = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 9.6), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.28, side: THREE.DoubleSide, roughness: 0.8 }));
     b.position.set(Math.cos(phi) * r, 15.5, Math.sin(phi) * r); b.lookAt(0, 15.5, 0); root.add(b);
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.6, 6), steel); rod.rotation.z = Math.PI / 2; rod.position.set(0, 4.85, 0); b.add(rod);
-    for (const s of [-1, 1]) { const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 4, 4), steel); wire.position.set(s * 1.5, 6.85, 0); b.add(wire); }
+    for (const s of [-1, 1]) { const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.25, 4), steel); wire.position.set(s * 1.5, 5.47, 0); b.add(wire); }
   }
 
   // ---- curved LED wall with the showreel, opposite the entrance ----
@@ -201,6 +244,26 @@ export function buildPavilion({ districts }) {
 
   // ---- lobby: white plinth, pool of light, hanging halo and curved sofas ----
   const plinth = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.4, 0.3, 96), white); plinth.position.y = 0.15; plinth.receiveShadow = true; root.add(plinth);
+  // stage inlay: dark honed stone with brass rings and the name of each stand set in the direction you walk to reach it
+  const stageTex = canvasTex(2048, 2048, (c, w) => {
+    const m = w / 2, u = m / 6.05;                            // u: canvas pixels per metre
+    const g = c.createRadialGradient(m, m, 0, m, m, m); g.addColorStop(0, '#34323b'); g.addColorStop(1, '#201f26'); c.fillStyle = g; c.fillRect(0, 0, w, w);
+    for (let i = 0; i < 9000; i++) { c.fillStyle = `rgba(255,255,255,${Math.random() * 0.045})`; c.fillRect(Math.random() * w, Math.random() * w, 2, 2); }
+    const ring = (r, lw, col) => { c.beginPath(); c.arc(m, m, r * u, 0, Math.PI * 2); c.lineWidth = lw; c.strokeStyle = col; c.stroke(); };
+    ring(5.9, 9, '#b98d52'); ring(4.45, 3, 'rgba(185,141,82,.75)'); ring(3.55, 3, 'rgba(185,141,82,.4)');
+    for (const isl of ISLANDS) {
+      const a = Math.atan2(isl.c.z, isl.c.x), col = '#' + new THREE.Color(districts[isl.id].color).getHexString();
+      for (const s of [-1, 1]) { const b = a + s * Math.PI / 8; c.beginPath(); c.moveTo(m + Math.cos(b) * 4.45 * u, m + Math.sin(b) * 4.45 * u); c.lineTo(m + Math.cos(b) * 5.9 * u, m + Math.sin(b) * 5.9 * u); c.lineWidth = 3; c.strokeStyle = 'rgba(185,141,82,.5)'; c.stroke(); }
+      c.beginPath(); c.moveTo(m + Math.cos(a) * 4.2 * u, m + Math.sin(a) * 4.2 * u); for (const s of [-1, 1]) c.lineTo(m + Math.cos(a + s * 0.05) * 3.8 * u, m + Math.sin(a + s * 0.05) * 3.8 * u); c.closePath(); c.fillStyle = col; c.fill();
+      const label = isl.name.toUpperCase(), r = 5.17 * u; c.font = `${Math.round(0.52 * u)}px Anton`; c.fillStyle = '#efe9df'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      const gapPx = 0.05 * u, widths = [...label].map(ch => c.measureText(ch).width + gapPx), total = widths.reduce((x, y) => x + y, 0); let at = a - total / r / 2;
+      [...label].forEach((ch, i) => { const b = at + widths[i] / r / 2; at += widths[i] / r; c.save(); c.translate(m + Math.cos(b) * r, m + Math.sin(b) * r); c.rotate(b + Math.PI / 2); c.fillText(ch, 0, 0); c.restore(); });
+    }
+  });
+  stageTex.anisotropy = 16;
+  const stage = new THREE.Mesh(new THREE.CircleGeometry(6.05, 128), new THREE.MeshStandardMaterial({ map: stageTex, roughness: 0.42, metalness: 0.15 }));
+  stage.rotation.x = -Math.PI / 2; stage.position.y = 0.306; stage.receiveShadow = true; root.add(stage);
+  const underGlow = new THREE.Mesh(new THREE.TorusGeometry(6.46, 0.03, 6, 160), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.15, 0.75), toneMapped: false })); underGlow.rotation.x = Math.PI / 2; underGlow.position.y = 0.05; root.add(underGlow);
   const band = new THREE.Mesh(new THREE.CylinderGeometry(6.42, 6.42, 0.12, 96, 1, true), new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.5 })); band.position.y = 0.24; root.add(band);
   const pool = new THREE.Mesh(new THREE.CircleGeometry(4.6, 64), new THREE.MeshBasicMaterial({ map: canvasTex(256, 256, (c, w) => { const g = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); g.addColorStop(0, 'rgba(255,226,190,.16)'); g.addColorStop(0.55, 'rgba(255,214,170,.06)'); g.addColorStop(1, 'rgba(255,200,150,0)'); c.fillStyle = g; c.fillRect(0, 0, w, w); }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   pool.rotation.x = -Math.PI / 2; pool.position.y = 0.32; root.add(pool);
@@ -221,11 +284,34 @@ export function buildPavilion({ districts }) {
         o.traverse(c => { if (c.isMesh) { if (c.material.name === 'Fabric') c.material = sofaMat; c.castShadow = c.receiveShadow = true; } });
         o.position.set(x, 0.02, z); o.rotation.y = Math.atan2(-x, -z); if (k < 0) o.scale.x = -1; root.add(o);
       });
-      addObstacle(x, z, 0.8);
+      addObstacle(x, z, 0.8, 0.95);
     });
   }
 
-  for (const a0 of ISLANDS.map(i => Math.atan2(i.c.z, i.c.x))) { const a = a0 + Math.PI / 8 + 0.3; requestProp('plant', Math.cos(a) * 10.2, 0, Math.sin(a) * 10.2, a, 1.5); }
+  for (const a0 of ISLANDS.map(i => Math.atan2(i.c.z, i.c.x))) { const a = a0 + Math.PI / 8; requestProp('plant', Math.cos(a) * 10.1, 0, Math.sin(a) * 10.1, a, 1.5); addObstacle(Math.cos(a) * 10.1, Math.sin(a) * 10.1, 0.4); }
+  // wayfinding: a slim totem beside each light path naming the stand it leads to
+  for (const isl of ISLANDS) {
+    const a = Math.atan2(isl.c.z, isl.c.x), d = districts[isl.id], col = new THREE.Color(d.color), r = 17.5, side = 2.7;
+    const x = Math.cos(a) * r - Math.sin(a) * side, z = Math.sin(a) * r + Math.cos(a) * side, g = new THREE.Group();
+    g.position.set(x, 0, z); g.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a)); root.add(g);        // front faces the lobby
+    const face = (title, arrow) => canvasTex(256, 768, (c, w, h) => {
+      c.fillStyle = '#17171c'; c.fillRect(0, 0, w, h); c.fillStyle = '#' + col.getHexString(); c.fillRect(0, 0, w, 12);
+      c.fillStyle = 'rgba(255,255,255,.55)'; c.font = '600 22px Inter'; c.textBaseline = 'alphabetic'; c.textAlign = 'left'; c.fillText('O R-K', 26, 62);
+      const words = title.toUpperCase().split(' '), lines = []; let fs = 50; c.font = `${fs}px Anton`;
+      while (Math.max(...words.map(q => c.measureText(q).width)) > w - 48) { fs -= 2; c.font = `${fs}px Anton`; }
+      for (const q of words) { const l = lines.at(-1); if (l && c.measureText(l + ' ' + q).width < w - 48) lines[lines.length - 1] = l + ' ' + q; else lines.push(q); }
+      c.fillStyle = '#f2f1ee'; lines.forEach((l, i) => c.fillText(l, 26, 150 + i * (fs + 12)));
+      c.strokeStyle = '#' + col.getHexString(); c.lineWidth = 12; c.lineCap = c.lineJoin = 'round'; const y = 640, s = arrow === 'up' ? 1 : -1;
+      c.beginPath(); c.moveTo(w / 2, y + 50 * s); c.lineTo(w / 2, y - 50 * s); c.moveTo(w / 2 - 34, y - 14 * s); c.lineTo(w / 2, y - 50 * s); c.lineTo(w / 2 + 34, y - 14 * s); c.stroke();
+    });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.66, 0.16), new THREE.MeshStandardMaterial({ color: 0x17171c, roughness: 0.5, metalness: 0.4 })); body.position.y = 1.4; body.castShadow = true; g.add(body);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.5), steel); foot.position.y = 0.04; foot.castShadow = true; g.add(foot);
+    [[d.name, 0], ['Lobby', Math.PI]].forEach(([title, ry]) => {
+      const tex = face(title, 'up'), p = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 2.58), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.3, roughness: 0.6 }));
+      p.position.set(0, 1.4, ry ? -0.085 : 0.085); p.rotation.y = ry; g.add(p);
+    });
+    addObstacle(x, z, 0.55);
+  }
   // ---- arrival plaza outside the doors ----
   const PL = HALL.plazaR, half = HALL.plazaHalf, plaza = new THREE.Group(); root.add(plaza);
   const stoneM = new THREE.MeshStandardMaterial({ color: 0xdedad3, roughness: 0.55, metalness: 0.05 });
@@ -254,7 +340,7 @@ export function buildPavilion({ districts }) {
   for (let k = 0; k < 4; k++) for (const s2 of [-1, 1]) {
     const d = R + 4.5 + k * 4.6, pp = dir.clone().multiplyScalar(d).addScaledVector(perp, s2 * 5.6);
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.7, 0.9, 24), potM); pot.position.set(pp.x, 0.45, pp.z); pot.castShadow = pot.receiveShadow = true; plaza.add(pot);
-    requestProp(k % 2 ? 'plant' : 'plantTall', pp.x, 0.82, pp.z, Math.random() * 6, 1.6); addObstacle(pp.x, pp.z, 0.95);
+    addObstacle(pp.x, pp.z, 0.95);
     const bp = dir.clone().multiplyScalar(d + 2.3).addScaledVector(perp, s2 * 3.6);
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.9, 12), steel); post.position.set(bp.x, 0.45, bp.z); plaza.add(post);
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.1, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 1.7, 1.3), toneMapped: false })); cap.position.set(bp.x, 0.95, bp.z); plaza.add(cap);
@@ -274,16 +360,17 @@ export function buildPavilion({ districts }) {
   });
 
   // ---- warm interior light (one key light, cheap) ----
-  const key = new THREE.PointLight(0xffd6ad, 90, 110, 1.4); key.position.set(0, 24, 0); root.add(key);
-  const amb = new THREE.AmbientLight(0xfff4ea, 0.12); root.add(amb);
+  const key = new THREE.PointLight(0xffd6ad, 34, 110, 1.4); key.position.set(0, 24, 0); root.add(key);
+  const amb = new THREE.AmbientLight(0xcfd4ff, 0.09); root.add(amb);
 
   return {
-    entranceAngle: ENTRANCE, floor,
+    entranceAngle: ENTRANCE, floor, roof,
     update(t) {
       if (floor.material.userData.u) floor.material.userData.u.uTime.value = t;
-      // cutaway: from outside/above the dome hides so you can see every stand
+      // inside, the dome is the sea overhead; outside, the same dome turns into clear glass so every stand still shows
       const inside = Math.hypot(camera.position.x, camera.position.z) < R && camera.position.y < HALL.roofH;
-      roof.visible = inside;
+      if (seenAt === null) hangUp(); const dt = seenAt === null ? 9 : Math.min(0.1, Math.max(0, t - seenAt)); seenAt = t; outside += ((inside ? 0 : 1) - outside) * Math.min(1, dt * 5); if (outside < 0.004) outside = 0; if (outside > 0.996) outside = 1;
+      domeGlass.material.uniforms.vis.value = 1 - outside; domeGlass.visible = outside < 1; shell.material.uniforms.vis.value = outside; shell.visible = crown.visible = outside > 0; floor.material.roughness = floorRough * (1 + outside * 2.6); if (mirror) mirror.visible = inside || camera.position.y < 9;      // from the air nobody sees the reflection
     },
   };
 }

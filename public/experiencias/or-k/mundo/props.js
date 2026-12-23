@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { scene, renderer, LOW } from './core.js';
+import { scene, renderer, LOW, envBase } from './core.js';
 
 const BASE = 'modelos/props/';
 export const PROPS = {
@@ -57,7 +57,7 @@ export function loadEnvironment(intensity = 0.55) {
     new RGBELoader().load('entorno/pav_studio_03_1k.hdr', (hdr) => {
       const pmrem = new THREE.PMREMGenerator(renderer);
       scene.environment = pmrem.fromEquirectangular(hdr).texture;
-      scene.environmentIntensity = intensity;
+      scene.environmentIntensity = envBase.value = intensity;
       hdr.dispose(); pmrem.dispose(); resolve(true);
     }, undefined, () => resolve(false));
   });

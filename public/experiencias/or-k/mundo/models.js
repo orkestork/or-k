@@ -1,16 +1,18 @@
 // Downloaded CC0 models (KayKit Adventurers, Quaternius animals): loading, normalising
 // size/orientation, cloning skinned instances, and animation playback helpers.
+import { LOW } from './core.js';
+import { refinePerson, refineHeads, HEIGHT } from './people.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 // size: target height (people) or target body length (animals). yaw: rotation so the model faces +Z.
 export const DEFS = {
-  Knight:      { url: 'modelos/personajes/Knight.glb',       height: 1.3, yaw: 0 },
-  Barbarian:   { url: 'modelos/personajes/Barbarian.glb',    height: 1.3, yaw: 0 },
-  Mage:        { url: 'modelos/personajes/Mage.glb',         height: 1.3, yaw: 0 },
-  Rogue:       { url: 'modelos/personajes/Rogue.glb',        height: 1.25, yaw: 0 },
-  RogueHooded: { url: 'modelos/personajes/Rogue_Hooded.glb', height: 1.25, yaw: 0 },
+  Knight:      { url: 'modelos/personajes/Knight.glb',       height: HEIGHT, yaw: 0 },
+  Barbarian:   { url: 'modelos/personajes/Barbarian.glb',    height: HEIGHT, yaw: 0 },
+  Mage:        { url: 'modelos/personajes/Mage.glb',         height: HEIGHT, yaw: 0 },
+  Rogue:       { url: 'modelos/personajes/Rogue.glb',        height: HEIGHT, yaw: 0 },
+  RogueHooded: { url: 'modelos/personajes/Rogue_Hooded.glb', height: HEIGHT, yaw: 0 },
   SkMinion:  { url: 'modelos/enemigos/Skeleton_Minion.glb',  height: 1.3, yaw: 0 },
   SkRogue:   { url: 'modelos/enemigos/Skeleton_Rogue.glb',   height: 1.3, yaw: 0 },
   SkWarrior: { url: 'modelos/enemigos/Skeleton_Warrior.glb', height: 1.35, yaw: 0 },
@@ -37,19 +39,21 @@ export async function loadModels(onProgress, base = '') {
   await Promise.all(names.map(async (n) => {
     const def = DEFS[n];
     const gltf = await loader.loadAsync(base + def.url);
+    let fig = null; if (def.url.includes('personajes/')) { const hd = LOW ? null : await loader.loadAsync(base + def.url.replace('personajes/', 'personajes/hd/')).then(g => g.scene, () => null); fig = refinePerson(gltf, hd); }
     gltf.scene.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(gltf.scene), size = box.getSize(new THREE.Vector3());
     let scale;
     if (def.height) scale = def.height / size.y;
     else scale = def.length / (def.wings ? Math.max(size.x, size.z) : Math.max(size.x, size.z));
-    MODELS[n] = { gltf, scale, minY: box.min.y, size, clips: gltf.animations };
+    if (fig) scale = def.height / (fig.hi - fig.lo);
+    MODELS[n] = { gltf, scale, minY: fig ? fig.lo : box.min.y, size, clips: gltf.animations };
     onProgress && onProgress(++done / names.length);
   }));
-  try { HEADS.scene = (await loader.loadAsync(base + 'modelos/personajes/Heads.glb')).scene; } catch (e) { console.warn('Heads.glb no disponible', e); }
+  try { HEADS.scene = (await loader.loadAsync(base + `modelos/personajes/${LOW ? '' : 'hd/'}Heads.glb`)).scene; refineHeads(HEADS.scene); } catch (e) { console.warn('Heads.glb no disponible', e); }
   return MODELS;
 }
 
-const clipFind = (clips, keys) => { for (const k of keys) { const c = clips.find(c => c.name.toLowerCase().endsWith(k.toLowerCase()) || c.name.toLowerCase().includes('|' + k.toLowerCase())); if (c) return c; } return null; };
+const clipFind = (clips, keys) => { for (const k of keys) { const c = clips.find(c => c.name === k) ?? clips.find(c => c.name.toLowerCase().endsWith(k.toLowerCase()) || c.name.toLowerCase().includes('|' + k.toLowerCase())); if (c) return c; } return null; };
 
 // returns a model object compatible with the NPC system (kind 'gltf')
 export function instantiate(name, o = {}) {
