@@ -34,7 +34,7 @@
 .services .serviceBrief .utsWord > span {
   border: 0; padding: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit;
 }
-.editorialIdentity .services .serviceBrief .utsWord { display: inline-block; overflow: hidden; padding: .1em .02em .04em; margin: -.1em -.02em -.04em; vertical-align: top; }
+.editorialIdentity .services .serviceBrief .utsWord { display: inline-block; overflow: hidden; padding: .3em .02em .04em; margin: -.3em -.02em -.04em; vertical-align: top; }
 .utsWord > span {
   display: inline-block;
   transform: translate3d(0, 115%, 0);
