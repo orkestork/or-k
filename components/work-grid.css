@@ -339,6 +339,8 @@
 /* Keep the complete artwork visible at the supplied cover proportions. */
 .workGrid .workCaseMedia { aspect-ratio: 808 / 632; --s: 1.08; }
 .workGrid .workCaseMedia img { object-fit: contain; }
+/* Square photos without lettering: fill the frame, no side bars. */
+.workGrid .workCaseMedia img:is([src*="covers/4u"], [src*="covers/lor"]) { object-fit: cover; }
 .workCase.isIn .workCaseMedia { --s: 1; }
 .workGrid .workCaseMedia img,
 .workGrid .workCaseMedia video,

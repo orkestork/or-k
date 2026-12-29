@@ -92,6 +92,7 @@ export default function Home() {
   const [servicePhase, setServicePhase] = useState(0);
   const [activeUtsAxis,setActiveUtsAxis] = useState<"X"|"Y"|"Z"|null>(null);
   const home = useRef<HTMLElement>(null);
+  const soundButton = useRef<HTMLButtonElement>(null);
   const cursor = useRef<HTMLDivElement>(null);
   const scrollProgress = useRef<HTMLDivElement>(null);
   const howRail = useRef<HTMLDivElement>(null);
@@ -280,6 +281,17 @@ export default function Home() {
     cards.forEach((card)=>observer.observe(card));
     return ()=>observer.disconnect();
   }, []);
+  // The sound button belongs to the cover; past it, CSS hides it unless the sound is on.
+  useEffect(() => {
+    const button = soundButton.current;
+    const hero = document.querySelector(".hero");
+    if (!button || !hero) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      button.dataset.away = String(entry.intersectionRatio < .85);
+    }, { threshold: .85 });
+    observer.observe(hero);
+    return () => observer.disconnect();
+  }, []);
   const toggleSound = async () => {
     if(!audioContext.current){
       const context=new AudioContext();
@@ -338,7 +350,7 @@ export default function Home() {
     <SiteMotion />
     <div ref={scrollProgress} className="scrollProgress" aria-hidden="true" />
     <div className="siteGrain" aria-hidden="true" />
-    <button className={`soundToggle${soundEnabled?" isOn":""}`} type="button" onClick={toggleSound} aria-pressed={soundEnabled} aria-label={soundEnabled?"Desactivar ambiente sonoro":"Activar ambiente sonoro"}><span>{soundEnabled?"Sonido activo":"Sonido inactivo"}</span><i>{Array.from({length:4}).map((_,index)=><b key={index}/>)}</i></button>
+    <button ref={soundButton} className={`soundToggle${soundEnabled?" isOn":""}`} type="button" onClick={toggleSound} aria-pressed={soundEnabled} aria-label={soundEnabled?"Desactivar ambiente sonoro":"Activar ambiente sonoro"}><span>{soundEnabled?"Sonido activo":"Sonido inactivo"}</span><i>{Array.from({length:4}).map((_,index)=><b key={index}/>)}</i></button>
     <nav>
       <a className="logo brandLogo" href="#inicio" aria-label="O R-K inicio"><img src="/assets/brand/ork-logo-tinta.svg" alt="O R-K"/></a>
       <button className="navHow" type="button" onClick={()=>setHowOpen(true)}><span>Explora UTS Method</span><b>↗</b></button>
