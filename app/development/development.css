@@ -310,3 +310,21 @@
   .deckRail>.deckCap .deckCapCopy{padding:7vw 7vw calc(64px + 6vw)}
   .deckControls{bottom:14px}
 }
+
+/* A slide taller than the screen starts at its top: plain centring pushed the title out of reach */
+.deckRail>.deckIndex,.deckRail>.devMethod{justify-content:safe center}
+.deckRail>.deckCover{overflow:hidden}
+/* Counter and track stay visible on the light slides */
+.deckShell:has(.isActive:is(.deckIndex,.tone-paper)) .deckControls .deckCounter{color:var(--ink)}
+.deckShell:has(.isActive:is(.deckIndex,.tone-paper)) .deckControls .deckProgress{background:rgba(11,7,16,.2)}
+@media (max-width:900px){
+  .deckRail>.deckIndex,.deckRail>.devMethod{justify-content:flex-start}
+  .deckRail>.deckIndex,.deckRail>.deckStrategy,.deckRail>.devMethod{padding-top:calc(67px + 5vh);padding-bottom:96px}
+  .deckRail>.deckCap .deckCapCopy{padding-bottom:96px}
+  .deckIndex ol{margin-top:5vh;padding-top:8px}
+  .deckCoverVeil{background:linear-gradient(0deg,rgba(11,7,16,.94) 0%,rgba(11,7,16,.72) 45%,transparent 75%)}
+  /* Solid bar: slide text scrolls behind it instead of mixing with the controls */
+  .deckControls{left:0;right:0;bottom:0;padding:10px 5vw calc(10px + env(safe-area-inset-bottom));background:var(--ink);border-top:1px solid rgba(233,225,214,.16);pointer-events:auto}
+  .deckShell:has(.isActive:is(.deckIndex,.tone-paper)) .deckControls .deckCounter{color:var(--paper)}
+  .deckShell:has(.isActive:is(.deckIndex,.tone-paper)) .deckControls .deckProgress{background:rgba(233,225,214,.25)}
+}

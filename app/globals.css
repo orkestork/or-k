@@ -1390,3 +1390,26 @@ html:has(.homeOpening),body:has(.homeOpening){overflow-x:clip}
   .tileClip figcaption{font-size:13px}
   .tileClip figcaption span{font-size:8px;letter-spacing:.1em;white-space:nowrap}
 }
+
+/* Prequalification form: headline colours follow the real first line, so wrapping never cuts a word */
+.prequalPanel .prequalBody h3{background:none;color:var(--ork-violet);line-height:1.02}
+.prequalPanel .prequalBody h3::first-line{color:var(--ork-ink)}
+/* The step counter keeps clear of the close button */
+.prequalHeader{padding-right:calc(3vw + 72px)}
+.prequalHeader span,.prequalHeader strong{font-size:11px;letter-spacing:.12em}
+/* Readable labels */
+.prequalFields label{align-content:start;font-size:12px;letter-spacing:.08em;color:rgba(11,7,16,.72)}
+.prequalQuestion>div>span{font-size:12px}
+.prequalQuestion>div>small{font-size:11px;letter-spacing:.08em;color:rgba(11,7,16,.66)}
+.prequalActions>button{font-size:12px;letter-spacing:.1em}
+.prequalActions>span{font-size:11px;letter-spacing:.1em;opacity:.7}
+.prequalActions>button:disabled,.prequalActions .prequalNext:disabled{opacity:.5}
+.prequalResult>span,.prequalResultLabel,.prequalResultGrid small{font-size:11px;letter-spacing:.12em}
+.prequalDelivery{font-size:13px}
+.prequalScore b{padding:3px 8px;background:var(--ork-paper);color:var(--ork-ink)}
+@media(max-width:700px){
+  .prequalHeader{padding-right:calc(5vw + 58px)}
+  .prequalHeader span{max-width:190px}
+  .prequalPanel .prequalBody h3{font-size:12.4vw}
+  .prequalPanel .prequalActions{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;height:auto;min-height:72px}
+}
